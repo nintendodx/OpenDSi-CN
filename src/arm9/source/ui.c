@@ -108,10 +108,11 @@ __attribute__((target("arm"), optimize("O2"))) static void mask(u16 *fb, const u
 }
 static void draw_tint(u16 *fb, const ui_img_t *im, int x0, int y0, u16 col, u32 ga) { mask(fb, im->a, x0, y0, im->w, im->h, col, ga); }
 
+#include "cn_font.h"
 static int text_w(const ui_font_t *f, const char *s)
 {
     int w = 0;
-    for (; *s; s++) if (*s >= 32 && *s < 127) w += f->g[*s - 32].adv;
+    while (*s) w += cn_adv(f,cn_next(&s));
     return w;
 }
 // The y that puts the capital letters (H) in the middle of a box (descenders ignored).
@@ -123,10 +124,22 @@ static int cap_y(const ui_font_t *f, int box_y, int box_h)
 
 static int draw_text(u16 *fb, const ui_font_t *f, int x, int y, const char *s, u16 col, u32 ga)
 {
-    for (; *s; s++) {
-        if (*s < 32 || *s >= 127) continue;
-        const ui_glyph_t *g = &f->g[*s - 32];
-        mask(fb, f->d + g->off, x + g->x, y + g->y, g->w, g->h, col, ga);
+    // At all three UI sizes Nunito capitals sit one pixel above the CJK ink center.
+    int latin_dy = 0;
+    for (const unsigned char *q = (const unsigned char *)s; *q; ++q)
+        if (*q >= 0x80) { latin_dy = 1; break; }
+    while (*s && x < 256) {
+        unsigned cp = cn_next(&s);
+        if (cp < 32) continue;
+        if (cp >= 127) {
+            int n = cn_adv(f,cp);
+            const ui_glyph_t *h = &f->g['H'-32];
+            cn_draw(fb,cp,x,y+h->y+(h->h-n+2)/2,n-1,col,ga);
+            x += n;
+            continue;
+        }
+        const ui_glyph_t *g = &f->g[cp - 32];
+        mask(fb, f->d + g->off, x + g->x, y + g->y + latin_dy, g->w, g->h, col, ga);
         x += g->adv;
     }
     return x;
@@ -145,7 +158,8 @@ static void fit(const ui_font_t *f, char *s, int max_w)
     int dots = text_w(f, "...");
     int n = (int)strlen(s);
     while (n > 0) {
-        s[--n] = 0;
+        do { --n; } while (n && ((unsigned char)s[n] & 192) == 128);
+        s[n] = 0;
         if (text_w(f, s) + dots <= max_w) break;
     }
     strcat(s, "...");
@@ -372,7 +386,7 @@ static int sd_thread(void *arg)
         u32 ut = (u32)((tot - fre) / 104857600u), tt = (u32)(tot / 104857600u);   // 0.1 GiB
         snprintf(t, sizeof(t), "%lu.%lu / %lu.%lu GB", (unsigned long)(ut / 10), (unsigned long)(ut % 10),
                  (unsigned long)(tt / 10), (unsigned long)(tt % 10));
-    } else snprintf(t, sizeof(t), "No SD card");
+    } else snprintf(t, sizeof(t), "未检测到SD卡");
     strcpy(sd_txt, t);
     sd_new = true;
     return 0;
@@ -399,7 +413,7 @@ static void draw_batt(u16 *fb, int x, int y, u32 ga)   // 22 x 11 body, a cap, 4
     rrect(fb, x, y, 22, 11, 3, 1, C_SOFT, ga);
     rrect(fb, x + 22, y + 3, 2, 5, 1, 0, C_SOFT, ga);
     for (int i = 0; i < bars; i++) rrect(fb, x + 2 + i * 5, y + 2, 4, 7, 1, 0, c, ga);
-    if (batt & 0x80) draw_text(fb, &ui_font_xs, x + 28, cap_y(&ui_font_xs, y, 11), "Charging", C_SOFT, ga);
+    if (batt & 0x80) draw_text(fb, &ui_font_xs, x + 28, cap_y(&ui_font_xs, y, 11), "充电中", C_SOFT, ga);
 }
 
 // --------------------------------------------------------------- top ----
@@ -414,7 +428,7 @@ static void draw_status(u16 *fb, u32 ga, bool browse)   // the four corners
     int w = text_w(&ui_font_s, sd_txt);
     if (w) draw_tint(fb, &ui_sdg, 256 - 8 - w - 13, 4, C_CYAN, ga);
     draw_text(fb, &ui_font_s, 256 - 8 - w, cap_y(&ui_font_s, 4, 12), sd_txt, C_SOFT, ga);
-    struct { char k; const char *t; } h2[3] = { { 'A', "Open" }, { browse ? 'X' : 'Y', browse ? "Favorite" : "Tools" }, { 'Y', "Delete" } };
+    struct { char k; const char *t; } h2[3] = { { 'A', "打开" }, { browse ? 'X' : 'Y', browse ? "收藏" : "工具" }, { 'Y', "删除" } };
     int n = ui_hints == 0 ? 0 : browse ? 3 : net_dev() ? 2 : 1, x = 250;                                  // Tools: development consoles only
     for (int i = n - 1; i >= 0; i--) {                                                // right-aligned
         x -= text_w(&ui_font_s, h2[i].t);
@@ -553,9 +567,9 @@ static void top_intro(u16 *fb, int f)
     static u8 ca[256];
     intro_tables();
     // bases (made before the intro): the background plus the layers that have come to rest, so
-    // a layer at rest costs nothing per frame. base[0]: feathers; [1]: + "Open"; [2]: + "DSi".
+    // a layer at rest costs nothing per frame. base[0]: feathers; [1]: + "打开"; [2]: + "DSi".
     static u16 *base[3];
-    static u8 rest;                                        // bit 0 feathers, 1 "Open", 2 "DSi"
+    static u8 rest;                                        // bit 0 feathers, 1 "打开", 2 "DSi"
     static int nd;                                         // frames drawn: the first two fill both pages
     if (f == 0) {
         nd = 0; rest = 0;
@@ -593,7 +607,7 @@ static void top_intro(u16 *fb, int f)
         draw_img_f(fb, im, (LOGO_X + ui_logo_off[0][0]) * 16 + off16, (LOGO_Y + ui_logo_off[0][1]) * 16, ramp(f, 0, 14), dy, NULL);
     }
     PROF(2);
-    // "Open", then "DSi": rise on a spring; each column a little after the one to its left (a soft wave)
+    // "打开", then "DSi": rise on a spring; each column a little after the one to its left (a soft wave)
     for (int L = 1; L <= 2; L++) {
         if (rest & (1 << L)) continue;
         const ui_img_t *im = L == 1 ? &ui_logo_open : &ui_logo_dsi;
@@ -627,11 +641,11 @@ static void top_intro(u16 *fb, int f)
 }
 
 // Top for the browser: the item's tile, its name, the folder.
-static int ti_look = -1; static char ti_dir[64];   // what the top picture of the browser shows (-1: something else)
+static int ti_look = -1; static char ti_dir[260];   // what the top picture of the browser shows (-1: something else)
 #define TOP_H 22                        // status strips: rows 0-21 and 168-191
 static void top_status(bool browse)     // the corners only
 {
-    if (browse && ti_look < 0) memcpy(top_buf + TOP_H * 256, bg_top + TOP_H * 256, (168 - TOP_H) * 512);
+    if (browse && ti_look < 0 && ui_hints) memcpy(top_buf + TOP_H * 256, bg_top + TOP_H * 256, (168 - TOP_H) * 512);
     memcpy(top_buf, bg_top, TOP_H * 512); memcpy(top_buf + 168 * 256, bg_top + 168 * 256, 24 * 512);
     draw_status(top_buf, 31, browse);
     top_rows(0, 192);
@@ -648,8 +662,8 @@ static void top_tick(void)              // once per picture: battery, SD card or
 static void top_item(const char *folder, const char *name, int kind, bool fav)     // rows 22-167
 {
     u16 *fb = top_buf;
-    char s[64];
-    snprintf(s, sizeof(s), "%.60s", folder);
+    char s[260];
+    snprintf(s, sizeof(s), "%s", kind==1?"START  金手指":folder);
     int look = !name ? 0 : 1 + kind * 2 + fav;
     if (look != ti_look || strcmp(s, ti_dir)) {            // folder and icon: seldom new
         ti_look = look; snprintf(ti_dir, sizeof(ti_dir), "%s", s);
@@ -666,13 +680,19 @@ static void top_item(const char *folder, const char *name, int kind, bool fav)  
     memcpy(fb + NAME_Y * 256, bg_top + NAME_Y * 256, 44 * 512);
     top_rows(NAME_Y, NAME_Y + 44);
     if (!name) return;
-    char a[128], b[128] = "";
+    char a[260], b[260] = "";
     snprintf(a, sizeof(a), "%s", name);
     char *dot = strrchr(a, '.'); if (dot && kind) *dot = 0;
     if (text_w(&ui_font_m, a) > 236) {                     // two lines: split at a space
-        int cut = (int)strlen(a) - 1;
-        while (cut > 0) { if (a[cut] == ' ') { a[cut] = 0; int w = text_w(&ui_font_m, a); a[cut] = ' '; if (w <= 236) break; } cut--; }
-        if (cut > 0) { snprintf(b, sizeof(b), "%s", a + cut + 1); a[cut] = 0; }
+        const char *q = a, *end = a;
+        int width = 0;
+        while (*q) {
+            width += cn_adv(&ui_font_m,cn_next(&q));
+            if (width > 236) break;
+            end = q;
+        }
+        snprintf(b, sizeof(b), "%s", end + (*end == ' '));
+        a[end-a] = 0;
         fit(&ui_font_m, a, 236); fit(&ui_font_m, b, 236);
     }
     text_mid(fb, &ui_font_m, 128, 120, 16, a, C_TEXT);
@@ -684,6 +704,7 @@ static void top_home(void) { memcpy(top_buf, home_top, 256 * 192 * 2); top_statu
 bool ui_dark_now(void) { int h = (int)(time(NULL) / 3600 % 24); return ui_dark == 1 || (ui_dark == 2 && (h >= 19 || h < 7)); }
 static void ui_video(void)
 {
+    cn_open();
     static const pal_t *made; bool again = false;
     pal = &pals[ui_dark_now()];
     if (made != pal) { again = made != NULL; spans_free(); make_bg(bg_top, 0); make_bg(bg_bot, 1); made = pal; }
@@ -714,6 +735,7 @@ void ui_close(void)                     // before a game or the text console: al
 {
     if (ui_stat.frames > 60) BOOTLOG("UI", "frames=%lu missed=%lu worst_us=%lu screen=%lu", (unsigned long)ui_stat.frames, (unsigned long)ui_stat.missed, (unsigned long)ui_stat.worst, (unsigned long)ui_stat.at);
     memset(&ui_stat, 0, sizeof(ui_stat));
+    cn_close();
     upd_stop();
     pre_drop();
     if (ui_own) { free(sel_buf); free(home_top); }
@@ -733,7 +755,7 @@ static void jingle(void)
 }
 
 // ------------------------------------------------------------- home ----
-static const char *const tile_name[3] = { "NDS", "GBA", "SD Card" };
+static const char *const tile_name[3] = { "NDS", "GBA", "SD卡" };
 static const ui_img_t *const tile_img[3] = { &ui_icon_nds, &ui_icon_gba, &ui_icon_sd };
 #define HN 6                            // three tiles, Upload, Settings, the update (only when there is one)
 static bool home_new;                   // the update button is shown
@@ -750,7 +772,7 @@ static void home_item(u16 *fb, int i, bool sel)
         draw_tint(fb, tile_img[i], b.x + 12, b.y + 13, ic, 31);
         text_mid(fb, &ui_font_m, b.x + b.w / 2, b.y + 70, 16, tile_name[i], tc);
     } else {
-        const char *t = i == 3 ? "Upload" : "Settings"; const ui_img_t *g = i == 3 ? &ui_up : &ui_gear;
+        const char *t = i == 3 ? "传输" : "设置"; const ui_img_t *g = i == 3 ? &ui_up : &ui_gear;
         int gx = b.x + (b.w - g->w - 7 - text_w(&ui_font_m, t)) / 2;
         draw_tint(fb, g, gx, b.y + (b.h - 2 - g->h) / 2, ic, 31);
         draw_text(fb, &ui_font_m, gx + g->w + 7, cap_y(&ui_font_m, b.y, b.h - 2), t, tc, 31);
@@ -781,7 +803,7 @@ static void home_bot(int sel)
     for (int i = 0; i < HN; i++) home_item(bot_buf, i, false);
     home_rdy = 0; home_sel(sel);
     char v[56];
-    snprintf(v, sizeof(v), home_new ? "OpenDSi %s - version %s is available" : "OpenDSi %s", ODSI_VERSION, upd_ver);     // quiet, light gray
+    snprintf(v, sizeof(v), home_new ? "OpenDSi CN %s / 官方 %s" : "OpenDSi CN %s", ODSI_VERSION, upd_ver);     // quiet, light gray
     text_mid(bot_buf, &ui_font_xs, 128, 177, 11, v, home_new ? C_CYAN : pal->ver);
     sel_box = home_box(sel); bot_rows(0, 192);                                       // on the screen in the next VBlank
 }
@@ -1095,18 +1117,22 @@ static void bro_row(u16 *fb, int i, bool sel)
     if (bro_star) { nm = base(star_path(i)); rec = i < nrec; fav = fav_find(star_path(i)) >= 0; }
     else { nm = ent[i]; isd = ent_isdir[i]; char p[256]; ent_path(p, i); fav = fav_find(p) >= 0; }
     int k = isd ? 0 : kind_of(nm);
-    const char *tag = isd ? "DIR" : k == 1 ? "NDS" : "GBA";
+    const char *tag = isd ? "目录" : k == 1 ? "NDS" : "GBA";
     u16 tc = isd ? C_GRAY : k == 1 ? C_CYAN : pal->gba;
     rfill(fb, ROW_X + 5, y + 4, 32, 13, 6, sel ? C_WHITE : tc, 31);
     text_mid(fb, &ui_font_xs, ROW_X + 21, y + 4, 13, tag, sel ? RGB(4, 18, 23) : C_WHITE);
-    char s[160];
+    char s[260];
     snprintf(s, sizeof(s), "%s", nm);
     char *dot = strrchr(s, '.'); if (dot && k) *dot = 0;
     int right = ROW_X + ROW_W - 6;
     if (fav) { right -= 13; draw_img(fb, &ui_star, right, y + 4, 31); right -= 4; }
-    if (rec) { right -= text_w(&ui_font_xs, "recent"); draw_text(fb, &ui_font_xs, right, cap_y(&ui_font_xs, y, ROW_H), "recent", sel ? C_WHITE : C_CYAN, 31); right -= 6; }
-    fit(&ui_font_s, s, right - (ROW_X + 43));
-    draw_text(fb, &ui_font_s, ROW_X + 43, cap_y(&ui_font_s, y, ROW_H), s, sel ? C_WHITE : C_TEXT, 31);
+    if (rec) { right -= text_w(&ui_font_xs, "最近"); draw_text(fb, &ui_font_xs, right, cap_y(&ui_font_xs, y, ROW_H), "最近", sel ? C_WHITE : C_CYAN, 31); right -= 6; }
+    // Keep the original Nunito for Latin titles and use an unscaled bitmap for CJK.
+    const ui_font_t *font = &ui_font_s;
+    for (const unsigned char *q = (const unsigned char *)s; *q; ++q)
+        if (*q >= 128) { font = &ui_font_m; break; }
+    fit(font, s, right - (ROW_X + 43));
+    draw_text(fb, font, ROW_X + 43, cap_y(font, y, ROW_H), s, sel ? C_WHITE : C_TEXT, 31);
 }
 static void bro_bar(void)                                                          // scroll bar
 {
@@ -1126,8 +1152,8 @@ static void bro_list(int part)                                                  
     for (int r = part * ROWS / 2; r < (part + 1) * ROWS / 2; r++) bro_row(fb, bro_top + r, false);
     if (!part) return;
     if (!bro_cnt) {
-        text_mid(fb, &ui_font_s, 128, 92, 16, bro_star ? "No recent or favorite games yet" : "No games here", C_SOFT);
-        text_mid(fb, &ui_font_xs, 128, 110, 12, bro_star ? "X on a game adds a favorite" : "Copy your games to the SD card: /roms", C_GRAY);
+        text_mid(fb, &ui_font_s, 128, 92, 16, bro_star ? "还没有最近玩过或收藏的游戏" : "此处没有游戏", C_SOFT);
+        text_mid(fb, &ui_font_xs, 128, 110, 12, bro_star ? "选中游戏后按 X 收藏" : "请把游戏放入 SD 卡的 /roms", C_GRAY);
     }
     bro_bar();
     bot_rows(21, 192);
@@ -1147,6 +1173,18 @@ static void bro_scroll(int top)                                                 
     bot_rows(21, 192);
 }
 
+#include "cheat_db.h"
+static bool ch_listing;
+static void ch_focus(int row);
+static void ch_menu(const char *path);
+static char ch_path[256];
+void cn_stage_cheats(const char *path, ar_program *out)
+{
+    if(ch_program.count && !strcmp(path,ch_path)){
+        memcpy(out,&ch_program,(ch_program.count+1)*sizeof(uint32_t));
+    }
+    ch_program.count=0;
+}
 static int game_delete(int cur);                                                   // ui_upload.h
 int ui_browse(int what, char *out, int out_n)
 {
@@ -1201,7 +1239,7 @@ int ui_browse(int what, char *out, int out_n)
                 else ent_path(p, cur);
                 nm = base(p); k = (!star && ent_isdir[cur]) ? 0 : kind_of(nm); fav = fav_find(p) >= 0;
             }
-            PT(3, top_item(star ? "Recent and favorites" : bdir, nm, k, fav));
+            PT(3, top_item(star ? "最近玩过与收藏" : bdir, nm, k, fav));
             redraw_top = false;
         } else top_tick();
         ui_idle();
@@ -1230,6 +1268,18 @@ int ui_browse(int what, char *out, int out_n)
             tab = tab_of(cur);
         }
         star = tab == 0; cnt = star ? star_n() : nent;
+        if ((d & KEY_START) && cnt && (star || !ent_isdir[cur])) {
+            char file[256];
+            if(star)snprintf(file,sizeof file,"%s",star_path(cur));else ent_path(file,cur);
+            if(kind_of(file)==1) {
+                ui_hints=0;top_status(true);
+                ch_menu(file);
+                ui_hints=1;ui_where=2;sel_box.h=0;ti_look=-1;top_status(true);
+                if(polled)return UI_POLL;
+                all=redraw_top=redraw_tabs=true;part=0;fresh=false;
+                continue;
+            }
+        }
         if ((d & KEY_A) && cnt) {
             char p[256];
             if (star) snprintf(p, sizeof(p), "%s", star_path(cur)); else ent_path(p, cur);
@@ -1237,6 +1287,13 @@ int ui_browse(int what, char *out, int out_n)
                 snprintf(bdir, sizeof(bdir), "%s", p); dir_read();
                 cur = top = 0; tab = ntab > 1 ? 1 : 0;
                 all = redraw_top = redraw_tabs = true; continue;
+            }
+            ch_program.count=0;
+            if(kind_of(p)==1) {
+                ChList cl={0};
+                if(ch_load(&cl,p,false)==1 && ch_pack(&cl,&ch_program)>0)
+                    snprintf(ch_path,sizeof ch_path,"%s",p);
+                ch_free(&cl);
             }
             snprintf(out, (size_t)out_n, "%s", p);
             return UI_RUN;
@@ -1272,3 +1329,6 @@ int ui_browse(int what, char *out, int out_n)
 #include "ui_setup.h"
 #include "ui_upload.h"
 #include "ui_update.h"
+#include "cheat_ui.h"
+
+#include "ui_slots.h"

@@ -12,8 +12,9 @@ git clone -q https://github.com/blocksds/dswifi.git "$WORK/dswifi"
 cd "$WORK/dswifi"
 git checkout -q v1.25.0-blocks
 git apply "$HERE/ipv4_only.patch" "$HERE/arm7_safe.patch"
-make -f Makefile.arm9 -j8 ENABLE_LWIP=1
-make -f Makefile.arm7 -j8
+CFLAGS=-DLIBNDS_DEFAULT_TIMER_WIFI=3 make -f Makefile.arm9 -j8 ENABLE_LWIP=1
+CFLAGS=-DLIBNDS_DEFAULT_TIMER_WIFI=2 make -f Makefile.arm7 -j8
 mkdir -p "$HERE/lib"
+cp -R include "$HERE/"
 cp lib/libdswifi9.a lib/libdswifi7.a "$HERE/lib/"
 echo "built: $HERE/lib/libdswifi9.a libdswifi7.a"

@@ -216,18 +216,18 @@ SECTIONS
            What follows stays at its address (cache sets). An error "backwards" here: move functions to the second area. */
         *source/crash.c.o(.text.*) *source/telemetry.c.o(.text.*)
         *source/clock.c.o(.text.clock_zone .text.clock_set_zone .text.clock_start .text.clock_text .text.clock_state .text.days_from_civil .text.sunday)
-        . = 0x16b30;    /* 0x0201b650 */
+        . = MAX(., 0x16b30);    /* 0x0201b650 */
         *source/nds_loader.c.o(.text.*) *source/nds_patch.c.o(.text.*)
         *source/main.c.o(.text.cp15_c1_rr .text.ui_hook .text.net_run_request .text.set_msg .text.set_gv_apply .text.has_ext .text.launch_path_ok .text.entry_cmp .text.afterrun_restart .text.read_dir .text.draw_top .text.redraw .text.settings_ui .text.video_init .text.run_gba .text.run_file .text.autorun)
-        . = 0x1af44;    /* 0x0201fa64 */
+        . = MAX(., 0x1af44);    /* 0x0201fa64 */
         *source/main.c.o(.text.set_hw_apply .text.bot_put .text.startup.main)
         *source/gba_run.c.o(.text.*) *source/nwcode.c.o(.text.*)
-        . = 0x1bdcc;    /* 0x020208ec */
+        . = MAX(., 0x1bdcc);    /* 0x020208ec */
         *source/net.c.o(.text.*) *source/clock.c.o(.text.*)
         *source/main.c.o(.text.*)
         *source/ui.c.o(.text.ui_* .text.bro_* .text.home_*)
         *(.text.fatInitLookupCache)     /* T270 */
-        . = 0x20914;    /* 0x02025434 */
+        . = MAX(., 0x20914);    /* 0x02025434 */
         *(EXCLUDE_FILE(*.itcm* *.twl* *source/ui.c.o *source/upload.c.o *source/update.c.o) .text.*)
         /* .gnu.warning sections are handled specially by elf32.em.  */
         *(EXCLUDE_FILE(*.twl*) .gnu.warning)
@@ -630,7 +630,7 @@ SECTIONS
         *(EXCLUDE_FILE(*.twl*) .gnu.linkonce.b*)
         *source/crash.c.o(.bss .bss.*) *source/telemetry.c.o(.bss .bss.*) *source/clock.c.o(.bss .bss.*) *source/nds_loader.c.o(.bss .bss.*) *source/main.c.o(.bss .bss.*) *source/gba_run.c.o(.bss .bss.*) *source/nwcode.c.o(.bss .bss.*) *source/net.c.o(.bss .bss.*) *source/update.c.o(.bss .bss.*)
         *source/ui.c.o(.bss.bg_top .bss.bg_bot .bss.bot_buf .bss.ent* .bss.fav* .bss.rec* .bss.bdir)
-        . = 0x9a47c;    /* T225: gba_video.c keeps its cache sets */
+        . = MAX(., 0x9a47c);    /* T225: gba_video.c keeps its cache sets */
         *(EXCLUDE_FILE(*.twl*) .bss*)
         *(EXCLUDE_FILE(*.twl*) COMMON)
         *(.bzz)                     /* T239: dtab_b */
@@ -655,6 +655,16 @@ SECTIONS
         . = . + __tdata_size + __tbss_size;
         . = ALIGN(4);
          __tls_end = ABSOLUTE(.);
+        /* BlocksDS 2.x per-thread TLS and IRQ worker stack in main RAM. */
+        . = ALIGN(8);
+        __tls_sleep_start = ABSOLUTE(.);
+        . += (__tls_end - __tls_start);
+        . = ALIGN(8);
+        __tls_fifo_start = ABSOLUTE(.);
+        . += (__tls_end - __tls_start);
+        . = ALIGN(8);
+        . += 2048;
+        __sp_irq_user = ABSOLUTE(.);
         __end__ = ABSOLUTE(.);
     } >ewram :NONE
 

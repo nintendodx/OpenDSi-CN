@@ -21,3 +21,6 @@ emu/
 *.gba
 .DS_Store
 src/updater/fs/
+
+/dist/
+/third_party/dswifi_ipv4/include/

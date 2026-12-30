@@ -12,32 +12,32 @@ static void upd_icon(u16 *fb, box_t b, bool sel, u16 c)               // an arro
 static void upd_page(const char *l)
 {
     const char *ln[] = { l, "", "", "Do not turn the DSi off." };
-    msg_page("Update", ln, 4);
+    msg_page("更新", ln, 4);
 }
 static int ui_update(bool test)                                          // -2: work for the caller, else 0
 {
-    static const char *const why[] = { "", "No connection. Try again later.", "No connection. Try again later.", "The file is not there. Try again later.", "The SD card did not take the file.", "The file is damaged. Try again.", "The file is not from OpenDSi.", "You stopped it." };
-    char a[48], b[48]; const char *l[] = { a, b, "Your games and saves stay." };
-    snprintf(a, sizeof(a), "Version %s is available.", upd_ver); snprintf(b, sizeof(b), "You have version %s.", ODSI_VERSION);
-    if (!test) { int r = ask("Update", l, 3, "Update now", "Later"); if (r) return r == -2 ? -2 : 0; }
-    snprintf(a, sizeof(a), "Loading version %s...", upd_ver);
-    upd_page(a); u_button("Cancel"); upd_install();
+    static const char *const why[] = { "", "网络异常，请稍后重试", "网络异常，请稍后重试", "未找到文件，请稍后重试", "无法写入 SD 卡", "文件损坏，请重试", "文件未通过官方验证", "已停止更新" };
+    char a[48], b[48]; const char *l[] = { a, b, "官方更新会覆盖中文版" };
+    snprintf(a, sizeof(a), "可更新至 %s", upd_ver); snprintf(b, sizeof(b), "当前版本 %s", ODSI_VERSION);
+    if (!test) { int r = ask("更新", l, 3, "立即更新", "稍后"); if (r) return r == -2 ? -2 : 0; }
+    snprintf(a, sizeof(a), "正在下载 %s…", upd_ver);
+    upd_page(a); u_button("取消"); upd_install();
     for (int was = -1, st = UPS_LOAD; upd_state != UPS_DONE && upd_state != UPS_FAIL;) {
         for (int i = 0; i < 8; i++) cothread_yield();
         vb_wait(); top_tick(); crash_poll(); keys_read();
         if (st == UPS_LOAD && u_pressed()) { upd_stop(); continue; }
-        if (upd_state != st) { st = upd_state; if (st == UPS_CHECK) { upd_page("Checking the file..."); was = -1; } }
+        if (upd_state != st) { st = upd_state; if (st == UPS_CHECK) { upd_page("正在校验文件…"); was = -1; } }
         int p = st == UPS_CHECK ? 180 : upd_size ? (int)(upd_got / 256 * 180 / (upd_size / 256 + 1)) : 0;
         if (p != was) { was = p; rfill(bot_buf, 38, 84, 180, 10, 5, C_PALE, 31); if (p > 9) rfill(bot_buf, 38, 84, p, 10, 5, C_CYAN, 31); bot_rows(82, 96); }
     }
     if (upd_state == UPS_DONE) {
-        static const char *const ok[] = { "The new version is installed.", "The DSi restarts now." };
-        msg_page("Update", ok, 2); for (int i = 0; i < 60; i++) { vb_wait(); crash_poll(); }
+        static const char *const ok[] = { "新版已安装", "即将重新启动" };
+        msg_page("更新", ok, 2); for (int i = 0; i < 60; i++) { vb_wait(); crash_poll(); }
         BOOTLOG("UPDATE", "restart version=%s", upd_ver); tm_flush();
         ui_restart_self(); systemReboot(); for (;;) { crash_main_beat++; swiWaitForVBlank(); }
     }
-    const char *f[] = { "OpenDSi is not changed.", why[upd_err & 7] };
-    return test ? 0 : ask("Update", f, 2, "OK", NULL) == -2 ? -2 : 0;
+    const char *f[] = { "已保留当前版本", why[upd_err & 7] };
+    return test ? 0 : ask("更新", f, 2, "确定", NULL) == -2 ? -2 : 0;
 }
 static void test_update(void)                                         // UITEST 4: as if the player presses the button
 {

@@ -1,64 +1,48 @@
-<p align="center">
-  <img src="docs/img/banner.svg" alt="OpenDSi. The open-source game loader made for the DSi. GBA and DS games from your SD card." width="100%">
-</p>
+# OpenDSi-CN
 
-<p align="center">
-  <b><a href="https://github.com/HorrorPills/OpenDSi/releases/latest/download/OpenDSi.zip">Download</a></b> ·
-  <a href="https://horrorpills.github.io/OpenDSi/">Website</a> ·
-  <a href="https://horrorpills.github.io/OpenDSi/install.html">Installation</a> ·
-  <a href="https://horrorpills.github.io/OpenDSi/manual.html">Manual</a> ·
-  <a href="COMPATIBILITY.md">Game list</a>
-</p>
+神游 iQue DSi / Nintendo DSi 的简体中文游戏启动器。基于 [HorrorPills/OpenDSi 0.5.6](https://github.com/HorrorPills/OpenDSi/tree/0.5.6)，由 nintendodx 独立维护。
 
-GBA and DS games from your SD card, in one program with its own GBA engine, DS loader and menu.
+**[下载中文测试版](https://github.com/nintendodx/OpenDSi-CN/releases/tag/v0.5.6-cn.1-beta)** · [报告问题](https://github.com/nintendodx/OpenDSi-CN/issues) · [原版说明](README.upstream.md)
 
-<p align="center">
-  <img src="docs/img/ui_screens.png" alt="Home screen, game list, upload, settings" width="100%">
-</p>
+## 安装与回退
 
-## Install
+1. 需要能运行自制软件的 DSi。先备份 SD 卡上的原启动程序、OpenDSi 文件夹和游戏存档。
+2. 下载发布页中的 **OpenDSi-CN-v0.5.6-cn.1-beta.zip**。把压缩包里的目录合并到机身 SD 卡根目录。保留 `/OpenDSi/round.cnf`，缺少字库会导致中文无法显示。
+3. 从 Unlaunch 或已有启动器手动运行 `OpenDSi-CN.nds`。测试版使用独立文件名，不改变默认开机设置。游戏放在 `/roms/nds/` 和 `/roms/gba/`。
+4. 回退时重新启动原来的程序，必要时恢复备份。内置在线更新面向原版，中文版请从本仓库下载更新。
 
-You need a Nintendo DSi with [Unlaunch](https://dsi.cfw.guide/) and an SD card. The DSi XL and the 3DS are not tested.
-This is a beta: back up your saves.
+## 操作
 
-1. Unpack [OpenDSi.zip](https://github.com/HorrorPills/OpenDSi/releases/latest/download/OpenDSi.zip) to the top folder of the SD card.
-2. Copy games to `/roms/gba` and `/roms/nds`, or add them later by Wi-Fi.
-3. Hold **A + B** while you turn on the DSi, and select **OpenDSi**.
+- 游戏列表支持中日文文件名。中文用寒蝉圆黑体，缺字由 GNU Unifont 补充，英文保留 Nunito。
+- 选中 NDS 游戏按 **START**。按 A 切换，B 逐级返回并保存。可选数据库放在 `/_nds/TWiLightMenu/extras/usrcheat.dat`，部分指令及修改版游戏不支持。
+- 内置 GBA 引擎运行时按 **X** 暂停，A 选择存档位，B 返回。每款游戏有 5 个位置，每个约 516 KiB。读档会重新加载游戏，内存不足时此菜单不可用。重命名或移动游戏会改变存档匹配。
+- 同时按 **L + R + START + SELECT** 退出游戏。
 
-To leave a game, hold **L + R + START + SELECT**.
+![NDS 金手指模拟预览](cn/cn-cheat.png)
+<img src="cn/slots.png" width="256" alt="GBA 即时存档模拟预览">
 
-## What makes it different
+## 测试范围
 
-- **GBA games run as DSi code.** OpenDSi translates the game to native DSi code while you play, and uses the full 133 MHz of the DSi.
-- **All in one program.** The menu, the GBA engine and the DS loader are one file, smaller than 1 MB.
-- **Based on research.** The translator uses methods from more than 20 years of research, for example [flags that stay in the CPU](https://doi.org/10.1109/tmc.2026.3718184) (Yen et al., 2026), [an interpreter and a translator as a team](https://doi.org/10.1145/3798246) (Xu and Kjolstad, 2026) and [a list of used code for the next start](https://doi.org/10.1109/cgo51591.2021.9370314) (Ottoni and Liu, 2021). [All papers and authors](docs/dev/ARCHITECTURE.md#research)
-- **Loads faster than a cartridge.** DS games typically load about 2× faster from the SD card.
-- **Your games by Wi-Fi.** Open Upload on the DSi to add, rename, delete and back up games and saves in your browser. The SD card stays in the console.
-- **Nothing to patch.** OpenDSi has its own GBA BIOS functions and prepares DS games in memory. You need no BIOS file, and your game files do not change.
+本版通过 ARM 模拟测试，覆盖数据库匹配、菜单、状态序列化与恢复、文件校验。尚未完成真机游戏验证。读档后游戏再次写入可能改变普通存档，请保留独立备份。报告问题时请注明机型、启动方式、游戏版本和复现步骤，请勿上传游戏或私人存档。
 
-Written from public hardware documents, without code from other loaders or emulators.
+## Development
 
-More: [architecture](docs/dev/ARCHITECTURE.md) · [hardware facts](docs/dev/HARDWARE.md) · [user interface](docs/dev/UI.md) · [changes](CHANGELOG.md)
+Unofficial Simplified Chinese fork of OpenDSi. Based on upstream tag 0.5.6 (b9aa088). Modified 2026-12-30 by nintendodx. Changes include CJK rendering, localized UI, experimental NDS cheats and GBA state slots. The first beta has only been tested under emulation.
 
-Found a problem? [Open an issue](https://github.com/HorrorPills/OpenDSi/issues/new/choose). Do not add game files.
+`main` tracks upstream. `develop` contains Chinese development. `release/0.5.6-cn` is the beta maintenance branch.
 
-## Build it yourself
+### Build
 
-You need the [Wonderful toolchain](https://wonderful.asie.pl/) with [BlocksDS](https://blocksds.skylyrac.net/).
+Use a fresh checkout with the [upstream toolchain](README.upstream.md), BlocksDS and Wonderful GCC (tested with GCC 16.2.0), GNU Make, Python 3, Pillow and fonttools. From the repository root, configure env.sh for your installation, then run
 
 ```sh
-source env.sh                      # paths of the toolchain
-third_party/dswifi_ipv4/build.sh   # one time: the Wi-Fi library
-cd src && make                     # makes OpenDSi.nds
+source env.sh
+bash third_party/dswifi_ipv4/build.sh
+DEFINES=-DLIBNDS_DEFAULT_TIMER_RTC=3 make -C src -j6 OpenDSi.nds
+python3 cn/make_font.py
+python3 cn/package.py
 ```
 
-## Credits and license
+The font build uses the two included OFL fonts. [ChillRoundGothic license](cn/ChillRound-OFL.txt) · [GNU Unifont source and license](cn/CJK-LICENSE.txt). The generated bitmap combines 16, 13 and 11 pixel glyphs. The archive excludes games, BIOS, saves and cheat databases.
 
-Hardware facts: [GBATEK](https://problemkaputt.de/gbatek.htm) by Martin Korth. The SD card, file system and Wi-Fi drivers come from
-[BlocksDS](https://blocksds.skylyrac.net/). The font is [Nunito](src/tools/ui_assets/Nunito-OFL.txt).
-
-Copyright (C) 2026 HorrorPills and the OpenDSi contributors. OpenDSi is free software under the
-[GNU General Public License, version 3](LICENSE). There is no warranty. Parts from other projects keep their own licenses:
-[THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt).
-
-Nintendo DSi, Nintendo DS and Game Boy Advance are trademarks of Nintendo. OpenDSi is not connected with Nintendo.
+[GPL v3](LICENSE) · [Third-party notices](THIRD_PARTY_LICENSES.txt). No warranty. Unaffiliated with Nintendo, iQue or the upstream maintainers.

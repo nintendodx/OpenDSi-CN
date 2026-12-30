@@ -543,8 +543,8 @@ static void run_gba_inner(const char *path, bool examine_only, uint32_t frames)
         // The save and the logs are on the SD now (run_common: save_flush,
         // tm_defer). With the radio off during the game, restart instead of the
         // radio rejoin (the ARM7 stops seen 2026-11-30 came in that rejoin).
-        if (!ok && ui_run) ui_error(strcmp(r.reason, "save_write_failed") ? "The game stopped" : "Your progress was not saved",
-                                    strcmp(r.reason, "save_write_failed") ? "OpenDSi cannot run this game." : "The SD card is full or damaged.", r.reason);
+        if (!ok && ui_run) ui_error(strcmp(r.reason, "save_write_failed") ? "游戏已停止" : "进度未保存",
+                                    strcmp(r.reason, "save_write_failed") ? "无法运行此游戏" : "SD卡已满或损坏", r.reason);
         if (play_wifi_off) afterrun_restart(ok);
         net_resume();
     }
@@ -1455,9 +1455,9 @@ static int settings_ui(void)
     bool hw = dsihw_get(&set_hv, &hb0);
     set_gv = (int)gbaa_volume_pct; set_hb = hb0 + 1;
     ui_setting_t it[3] = {
-        { "Game volume", &set_gv, 0, 100, 10, " %", set_gv_apply },
-        { "DSi volume", &set_hv, 0, 31, 1, " / 31", set_hw_apply },
-        { "Brightness", &set_hb, 1, 5, 1, " / 5", set_hw_apply },
+        { "游戏音量", &set_gv, 0, 100, 10, " %", set_gv_apply },
+        { "主机音量", &set_hv, 0, 31, 1, " / 31", set_hw_apply },
+        { "亮度", &set_hb, 1, 5, 1, " / 5", set_hw_apply },
     };
     int gv = set_gv, hv = set_hv, hb = set_hb, dk = ui_dark, uo = upd_off, ro = rep_on, r = ui_settings(it, hw ? 3 : 1);
     if (set_gv != gv || dk != ui_dark || uo != upd_off || ro != rep_on) volume_set((u32)set_gv, true);
@@ -1491,7 +1491,7 @@ __attribute__((noinline)) static void go_home(bool intro)   // noinline: its loc
                 run_file(p, false);                  // back here only on an error: show it
                 ui_load = false;
                 char *c = strstr(message, "Cause: ");
-                if (!pending_run[0]) ui_error("The game did not start", "The file can be damaged.", c ? c + 7 : "unknown");
+                if (!pending_run[0]) ui_error("游戏未启动", "游戏文件可能已损坏", c ? c + 7 : "unknown");
                 ui_run = false;
                 if (pending_run[0]) goto out;
             }

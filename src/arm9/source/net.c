@@ -673,7 +673,7 @@ static void net_retry(const char *why)
         return;
     }
     assoc_fails++;
-    if (!cfg_host[0] && (ui_busy || assoc_fails >= 3)) { st = NS_FAILED; set_status("No connection"); BOOTLOG("NET", "state=failed reason=%s", why); return; }
+    if (!cfg_host[0] && (ui_busy || assoc_fails >= 3)) { st = NS_FAILED; set_status("未连接"); BOOTLOG("NET", "state=failed reason=%s", why); return; }
     uint32_t wait = 5000u * (assoc_fails < 12 ? assoc_fails : 12);
     // wd_s / dead_s: the network watchdog state (DSi 2026-11-28: two rejoin
     // loops of hours without a watchdog restart; this shows why next time).
@@ -752,7 +752,7 @@ void net_poll(void)
         if (cfg_ssid[0]) {
             if (!found) {
                 scan_fails++;
-                if (!cfg_host[0] && scan_fails >= 2) { st = NS_FAILED; set_status("No connection"); BOOTLOG("NET", "state=failed reason=ssid_not_found"); break; }
+                if (!cfg_host[0] && scan_fails >= 2) { st = NS_FAILED; set_status("未连接"); BOOTLOG("NET", "state=failed reason=ssid_not_found"); break; }
                 BOOTLOG("NET", "state=retry reason=ssid_not_found aps_seen=%d try=%d", n,
                         scan_fails);
                 snprintf(status_text, sizeof(status_text), "name not found, retry %d", scan_fails);
@@ -878,8 +878,8 @@ int net_ui_state(void)                  // 0 off (nothing is shown), 1 not conne
     if (!net_dev() && paused) return clock_state() == 1 ? 2 : 1;
     return net_dev() ? (net_linked() ? 2 : 1) : net_online() ? 2 : 1;
 }
-const char *net_ui_text(void) { return net_dev() ? status_text : paused && clock_state() == 1 ? "Clock set" : net_online() ? "Connected" : st == NS_FAILED ? "No connection" : "Connecting..."; }
-const char *net_ui_ssid(void) { return !cfg_wifi_on ? "Off" : cfg_ssid[0] ? cfg_ssid : "DSi settings"; }
+const char *net_ui_text(void) { return net_dev() ? status_text : paused && clock_state() == 1 ? "已校时" : net_online() ? "已连接" : st == NS_FAILED ? "未连接" : "正在连接…"; }
+const char *net_ui_ssid(void) { return !cfg_wifi_on ? "关" : cfg_ssid[0] ? cfg_ssid : "主机设置"; }
 
 bool net_joining(void) { return radio_rst || st == NS_SCAN || st == NS_ASSOC || st == NS_RETRY; }     // no long SD work now (it stopped the ARM7 in tests)
 // The player does nothing for a moment: Wi-Fi has done its work (the clock): radio off until the next start (battery; no radio next to SD reads).

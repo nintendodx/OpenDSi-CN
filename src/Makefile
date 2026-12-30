@@ -11,9 +11,9 @@ WONDERFUL_TOOLCHAIN	?= /opt/wonderful
 
 NAME		?= OpenDSi
 
-GAME_TITLE	?= OpenDSi
-GAME_SUBTITLE	?= NDS and GBA loader
-GAME_AUTHOR	?= clean-room build
+GAME_TITLE	?= OpenDSi CN
+GAME_SUBTITLE	?= NDS / GBA
+GAME_AUTHOR	?= OpenDSi 0.5.6 CN
 GAME_ICON	?= $(BLOCKSDS)/sys/icon.gif
 
 # A compile_commands.json file is created if this is set to 1

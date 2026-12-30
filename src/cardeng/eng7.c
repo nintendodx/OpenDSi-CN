@@ -1,8 +1,9 @@
 // OpenDSi card engine, ARM7 side: reads the ROM file from the SD card for the ARM9, and plays the save chip (SPI EEPROM / FRAM / flash). Clean-room code.
-#include "card.h"
-int step(void); void irq7(void); void crash7(void); static void leave(void); static uint32_t leaving; uint32_t old7;
+#define AR_RUNTIME
 #define R16(a) (*(volatile uint16_t *)(a))
 #define R32(a) (*(volatile uint32_t *)(a))
+#include "card.h"
+int step(void); void irq7(void); void crash7(void); static void leave(void); static uint32_t leaving; uint32_t old7;
 #define SD 0x04004800u
 // ---- SD card (controller already set up by the loader: clock, 4-bit bus, card in transfer state) ----
 enum { ERRS = 0x807F0000, RESP_END = 1, DATA_END = 4, CARD_READY = 1 << 23, RX = 1 << 24, TX = 1 << 25, CMD_BUSY = 1 << 30 };
@@ -323,6 +324,7 @@ void irq_tick(const uint32_t *bios)
         q[0] = bios[5]; q[1] = SH->cur << 16 | R16(0x04000006); q[2] = on << 16 | R16(0x04000500); q[3] = steps;
     }
     SH->vbl7++;
+    if (SH->cheats.count && SH->cheats.count<=AR_MAX) ar_tick(&SH->cheats);
     static uint32_t v9, still;                                         // T253: does the ARM9 still take its picture interrupts? (not with the lid closed)
     if (BOX->mark9 == BOX_MAGIC) { out = 1; box(BOX_ARM9, BOX->bios[3]); leave(); }
     if (BOX->mark9 == BOX_WHITE) box(BOX_BLANK, SH->p0[2]);            // (one time: box() looks at the state)

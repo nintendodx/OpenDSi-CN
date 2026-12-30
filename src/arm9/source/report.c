@@ -22,7 +22,7 @@ static u32 rep_r[16] __attribute__((section(".bzz")));                  // the G
 COLD void rep_gba(const u32 *r, u32 pc, u32 frames) { rep_gpc = pc; rep_ran = frames / 60; memcpy(rep_r, r, sizeof(rep_r)); }
 COLD void rep_fail(const char *title, const char *why, const char *path, char *line)
 {
-    snprintf(line, 48, "Cause: %.36s", why);
+    snprintf(line, 48, "原因 %.36s", why);
     BOOTLOG("UI", "error=%s cause=%s", title, why);
     if (strncmp(title, "The game ", 9) || !path[0]) { tm_flush(); return; }
     static const char *const no[] = { "unknown", "save_write_failed", "file_open_failed", "user_stop", "frame_limit" };      // the card or the player, not the game

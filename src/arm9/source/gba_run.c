@@ -761,6 +761,7 @@ __attribute__((noinline, long_call, section(".late9x"))) void gba_rec_run(u32 *q
     q[6] = ((r->misses - p[2]) & 0xFFFF) | (r->miss_ms - p[3]) << 16;
     p[0] = r->late; p[1] = r->refill; p[2] = r->misses; p[3] = r->miss_ms;
 }
+#include "gba_slots.h"
 // Play mode, once per GBA frame: buttons, exit combo, save, speed limit.
 static void play_frame(run_t *r, u32 frame)
 {
@@ -770,7 +771,10 @@ static void play_frame(run_t *r, u32 frame)
     u16 k = (u16)(~held & 0x3FF);                       // DS and GBA: same bit layout, active low
     if (k != g->keys) { g->keys = k; g->epoch++; }
     const u32 quit = KEY_L | KEY_R | KEY_START | KEY_SELECT;
-    if ((held & quit) == quit) {
+    if (snap && (keysDown() & KEY_X) && (held & quit)!=quit) {
+        snap_pause=true;
+        g->stop=STOP_FRAMES;
+    } else if ((held & quit) == quit) {
         r->user_stop = true;
         g->stop = STOP_FRAMES;
         snprintf(g->stop_text, sizeof(g->stop_text), "exit (L+R+START+SELECT)");
@@ -1033,13 +1037,13 @@ static u64 clock_now(void *ctx)
 
 GBA_COLD static u32 state_rd(void *ctx, void *dst, u32 n) { return (u32)fread(dst, 1, n, (FILE *)ctx); }
 // Savestate before the run (BATCH1 lists): false = not loaded (run ends).
-GBA_COLD static bool state_begin(run_t *r, gba_run_result_t *out)
+__attribute__((section(".late9x"),noinline,long_call)) static bool state_begin(run_t *r, gba_run_result_t *out)
 {
     gba_t *g = r->g;
-    FILE *sf = fopen(gba_state_file, "rb");
+    FILE *sf = snap_resume ? NULL : fopen(gba_state_file, "rb");
     u32 sn = 0;
     if (sf) { fseek(sf, 0, SEEK_END); sn = (u32)ftell(sf); fseek(sf, 0, SEEK_SET); }
-    int rc = sf ? gba_state_load_fn(g, state_rd, sf) : -9;
+    int rc = snap_resume ? gba_state_load(g,snap,snap_n) : sf ? gba_state_load_fn(g, state_rd, sf) : -9;
     if (sf) fclose(sf);
     TRAPLOG("GBA_STATE_LOAD", "file=%s bytes=%lu result=%d frame=%lu", gba_state_file, (unsigned long)sn, rc,
             (unsigned long)g->frames);
@@ -1106,6 +1110,8 @@ static bool run_common(const char *path, u32 max_frames, int save_type, bool pla
     if (!cache_pool && whole) whole = (cache_raw = cache_pool = rom_reserve()) != NULL;
     if (whole) cache_slots = 128;
     cache_kind = whole;
+    if(play && !gba_no_save && max_frames==0xffffffffu && !snap && isDSiMode())
+        snap=malloc(GBA_STATE_MAX);
     if (gba_jita_on && isDSiMode()) { extern void jita_mem_early(void); jita_mem_early(); }   // T195
     r.g = gba_mem_alloc(&gba_core) ? &gba_core : NULL;
     // ROM cache: allocated first and once per session (no fragmentation).
@@ -1228,7 +1234,11 @@ static bool run_common(const char *path, u32 max_frames, int save_type, bool pla
     rtc_state.now = play ? clock_now : NULL;
     g->rtc = &rtc_state;
     gba_reset(g);
-    if (gba_state_file[0] && !state_begin(&r, out)) return false;   // savestate (batch: measure a scene, not the boot)
+    if ((snap_resume || gba_state_file[0]) && !state_begin(&r, out)) { save_close(&r);pre_close();return false; }
+    // Restoring older SRAM is not a new in-game save. Only persist subsequent changes.
+    if (snap && (snap_resume || gba_state_file[0]) && r.save_bytes)
+        r.save_crc=odsi_crc32(0,g->sram,r.save_bytes);
+    snap_resume=false;
     gba_long_beat = run_long_beat;      // long BIOS calls keep the watchdog quiet
     // DSi mode: ARM9 at 134 MHz for the run (restored after).
     bool old_clock = isDSiMode() ? setCpuClock(true) : false;
@@ -1308,6 +1318,7 @@ static bool run_common(const char *path, u32 max_frames, int save_type, bool pla
     }
     gbav_stop();
     gbaa_end();
+    if(snap_pause) snap_n=gba_state_save(g,snap,GBA_STATE_MAX);
     bool saved = true;
     if (play) {
         saved = save_flush(&r);
@@ -1575,6 +1586,14 @@ bool gba_run_probe(const char *path, u32 max_frames, int save_type, gba_run_resu
 
 bool gba_play(const char *path, int save_type, u32 max_frames, gba_run_result_t *out)
 {
-    run_common(path, max_frames, save_type, true, out);
+    for(;;){
+        snap_pause=false;
+        run_common(path, max_frames, save_type, true, out);
+        if(!snap_pause || !snap_n || out->stop!=STOP_FRAMES || !strcmp(out->reason,"save_write_failed"))break;
+        gba_state_file[0]=0;
+        slot_menu(path);
+    }
+    if(snap){free(snap);snap=NULL;gba_state_file[0]=0;}
+    snap_resume=snap_pause=false;
     return out->stop == STOP_FRAMES && strcmp(out->reason, "save_write_failed");   // exit by the player, no fault, save written
 }

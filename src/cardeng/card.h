@@ -3,6 +3,7 @@
 #ifndef CARD_H
 #define CARD_H
 #include <stdint.h>
+#include "cheats.h"
 #define CARD_SAVE    0x02F00000u           // save chip image, 512 KB
 #define CARD_SAVE_1M 0x02E80000u           // T269: a 1 MB chip: the image starts here (the last 16 slots of the ROM cache)
 #define CARD_SLOTS_1M (CARD_SLOTS - 16u)
@@ -31,7 +32,9 @@ typedef struct {
     cardext_t sav[64], rom[CARD_EXT_MAX];
     uint32_t log_exts, box, sv_at, sv_mask, slots, pad[3]; cardext_t log[8];                       // the loader writes: the player's run is recorded into this file (0: no record)
     volatile uint32_t fin, p4[7];                                            // ARM7 writes: how many sectors of the request before "cur" were read
+    ar_program cheats;
 } cardsh_t;
+_Static_assert(sizeof(cardsh_t)<=0x7a00,"shared game state overlaps diagnostics");
 // The note about a crash or a freeze of the game (T253): one sector of /OpenDSi/logs/NDSBOX.BIN (SH->box: its place on the card, 0: none). The loader fills it, the ARM7
 // writes it to the card only when something is wrong, OpenDSi reads it at its next start (nds_loader.c nds_box_read).
 #define CARD_BOX 0x02FB7A00u

@@ -584,6 +584,8 @@ static bool card_stage(FILE *f, const char *path, uint32_t fsize, const ndsinfo_
     if (!(np.found & NP_IDLE)) { fail(r, "card", "arm7_idle_not_found"); return false; }
     t0 = tm_ms();
     memset(SH, 0, sizeof *SH); memset((void *)CARD_MAP, 0, 2 * CARD_BLKS); memset((void *)CARD_W9, 0, 0x8000);
+    extern void cn_stage_cheats(const char *, ar_program *);
+    if (!nds_test_frames) cn_stage_cheats(path,&SH->cheats);
     SH->sv_at = CARD_SAVE; SH->sv_mask = 0x7FFFF; SH->slots = CARD_SLOTS;
     card_box(path, np.found);
     if (!fat_open()) { fail(r, "card", "sd_format_not_known"); return false; }

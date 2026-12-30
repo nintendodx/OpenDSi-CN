@@ -19,7 +19,7 @@ static void l_item(u16 *fb, int i, bool sel)
     int right = b.x + b.w - 10;
     draw_text(fb, &ui_font_s, b.x + 11, cap_y(&ui_font_s, b.y, b.h - 2), r->label, c, 31);
     if (r->lock) { right -= 9; draw_tint(fb, &ui_lock, right, b.y + 5, v, 31); right -= 5; }
-    char s[36]; snprintf(s, sizeof(s), "%s", r->val);
+    char s[52]; snprintf(s, sizeof(s), "%s", r->val);
     if (r->num) {
         snprintf(s, sizeof(s), "%d%s", *r->num, r->val);
         int w = 64, x = 116, f = w * (*r->num - r->min) / (r->max - r->min);
@@ -52,6 +52,7 @@ static int list_run(const char *title, const char *help, row_t *rows, int *pn, i
     if (l_top > l_n - LR) l_top = l_n > LR ? l_n - LR : 0;
     ui_where = 3; sel_box.h = 0;
     fade_t f = { sel, sel, FADE };
+    if(ch_listing)ch_focus(sel);
     l_all(title, help, sel);
     for (;;) {
         ui_idle(); vb_wait(); top_tick(); keys_read();
@@ -62,11 +63,14 @@ static int list_run(const char *title, const char *help, row_t *rows, int *pn, i
         if (!l_n) continue;
         if (kr & KEY_UP) n = (s + l_n - 1) % l_n;
         if (kr & KEY_DOWN) n = (s + 1) % l_n;
+        if(ch_listing && (kr&KEY_LEFT))n=s>=LR?s-LR:0;
+        if(ch_listing && (kr&KEY_RIGHT))n=s+LR<l_n?s+LR:l_n-1;
         int hit = -1;
         if (kd & KEY_TOUCH) {
             touchPosition t; touchRead(&t);
             for (int i = l_top; i < l_n && i < l_top + LR; i++) { box_t b = l_box(i); if (t.py >= b.y && t.py < b.y + b.h) hit = n = i; }
         }
+        if(ch_listing && n!=s)ch_focus(n);
         int top = n < l_top ? n : n >= l_top + LR ? n - LR + 1 : l_top;
         if (top != l_top) { l_top = top; f.sel = f.old = n; f.t = FADE; l_draw(n, true); }
         else {
@@ -124,8 +128,8 @@ static int ask(const char *title, const char *const *ln, int n, const char *b0, 
 // ------------------------------------------------- loading, errors ----
 void ui_loading(void)
 {
-    static const char *const l[] = { "To leave the game, hold", "L + R + START + SELECT." };
-    msg_page("Loading", l, 2);
+    static const char *const l[] = { "退出游戏请同时按住", "L + R + START + SELECT" };
+    msg_page("载入中", l, 2);
     for (int y = 170; y < 190; y++) memcpy(top_fb(page ^ 1) + y * 256, bg_top + y * 256, 512);     // no button hints
     vb_wait();
     BG_PALETTE[0] = BG_PALETTE_SUB[0] = DARK ? pal->bg0 & 0x7FFF : 0x7FFF;     // the DS loader takes the picture memory: the color of the menu
@@ -141,7 +145,7 @@ void ui_error(const char *title, const char *text, const char *cause)
     __asm__ volatile("b 1f\n .space 14\n1:");                    // T253: the code behind keeps its place
     msg_page(title, l, 2); vb_wait(); vb_wait();
     setBrightness(3, 0);
-    ask(title, l, 2, "OK", NULL);
+    ask(title, l, 2, "确定", NULL);
     ui_hints = 1;
 }
 
@@ -170,7 +174,7 @@ static void kb_key(u16 *fb, int i, bool sel)
     u16 t = sel ? C_WHITE : C_TEXT; int cx = b.x + b.w / 2;
     if (c == K_SHIFT) draw_tint(fb, &ui_shift, cx - 6, b.y + 6, sel ? C_WHITE : kb_shift ? C_CYAN : C_TEXT, 31);
     else if (c == K_BACK) draw_tint(fb, &ui_back, cx - 8, b.y + 6, t, 31);
-    else { char s[8] = { c, 0 }; text_mid(fb, c == K_SYM || c == K_SPACE ? &ui_font_s : &ui_font_m, cx, b.y, b.h - 2, c == K_SYM ? (kb_sym ? "ABC" : "#+=") : c == K_OK ? "OK" : c == K_SPACE ? "space" : s, t); }
+    else { char s[8] = { c, 0 }; text_mid(fb, c == K_SYM || c == K_SPACE ? &ui_font_s : &ui_font_m, cx, b.y, b.h - 2, c == K_SYM ? (kb_sym ? "ABC" : "#+=") : c == K_OK ? "确定" : c == K_SPACE ? "空格" : s, t); }
 }
 static void kb_text(const char *s)
 {
@@ -239,40 +243,40 @@ static bool wifi_tick(void)                                              // new 
 }
 static int wifi_run(void)                                                // -2: work, else 0
 {
-    static const char *const wait_l[] = { "Starting Wi-Fi..." };
+    static const char *const wait_l[] = { "正在启动 Wi-Fi…" };
     msg_page("Wi-Fi", wait_l, 1); vb_wait(); vb_wait();
-    if (!net_scan_open()) { static const char *const e[] = { "Wi-Fi does not start on this console." }; net_scan_close(false, false); return ask("Wi-Fi", e, 1, "OK", NULL) == -2 ? -2 : 0; }
+    if (!net_scan_open()) { static const char *const e[] = { "无法启动 Wi-Fi" }; net_scan_close(false, false); return ask("Wi-Fi", e, 1, "确定", NULL) == -2 ? -2 : 0; }
     w_rows = calloc(18, sizeof(row_t));
     if (!w_rows) return 0;
-    snprintf(w_rows[0].label, 34, "Use the DSi's own settings"); snprintf(w_rows[1].label, 34, "Turn Wi-Fi off");
-    w_fix = strcmp(net_ui_ssid(), "Off") ? 2 : 1;
+    snprintf(w_rows[0].label, 34, "使用主机网络设置"); snprintf(w_rows[1].label, 34, "关闭 Wi-Fi");
+    w_fix = strcmp(net_ui_ssid(), "关") ? 2 : 1;
     int res = 0, sel = 0;
     for (;;) {
         w_n = w_fix; w_t0 = tm_ms();
-        if (!net_scan_n()) { static const char *const se[] = { "Searching for networks..." }; msg_page("Wi-Fi", se, 1); while (tm_ms() - w_t0 < 2000) { ui_idle(); vb_wait(); } net_scan_sort(); }   // the strongest first
+        if (!net_scan_n()) { static const char *const se[] = { "正在搜索网络…" }; msg_page("Wi-Fi", se, 1); while (tm_ms() - w_t0 < 2000) { ui_idle(); vb_wait(); } net_scan_sort(); }   // the strongest first
         wifi_tick();
-        int i = list_run("Choose your network", "A: select     B: back", w_rows, &w_n, sel, wifi_tick);
+        int i = list_run("选择网络", "A 选择     B 返回", w_rows, &w_n, sel, wifi_tick);
         if (i < 0) { net_scan_close(false, false); res = i == -2 ? -2 : 0; break; }
         if (i == 1 && w_fix == 2) { net_scan_close(false, true); break; }
         sel = i;
         char pass[65] = ""; bool lock = false; char ssid[34] = "";
         if (i >= w_fix) {
             net_scan_get(i - w_fix, ssid, &lock);
-            if (lock) { char t[60]; snprintf(t, sizeof(t), "Password for %.32s", ssid); fit(&ui_font_s, t, 236); int k = keyboard(t, pass, 63); if (k == -2) { net_scan_close(false, false); res = -2; break; } if (!k) continue; }
+            if (lock) { char t[60]; snprintf(t, sizeof(t), "输入 %.32s 的密码", ssid); fit(&ui_font_s, t, 236); int k = keyboard(t, pass, 63); if (k == -2) { net_scan_close(false, false); res = -2; break; } if (!k) continue; }
         }
-        static const char *const con[] = { "Connecting...", "This can take up to 20 seconds." };
+        static const char *const con[] = { "正在连接…", "最多需要 20 秒" };
         msg_page("Wi-Fi", con, 2);
         net_join(i >= w_fix ? i - w_fix : -1, pass);
         u32 t0 = tm_ms();
         while (!net_online() && !net_join_failed() && tm_ms() - t0 < 25000) { ui_idle(); vb_wait(); top_tick(); }
         if (net_online()) {
             net_scan_close(true, true); clock_start();
-            static const char *const ok[] = { "Connected.", "OpenDSi sets the clock from the", "Internet at each start." };
-            res = ask("Wi-Fi", ok, 3, "OK", NULL) == -2 ? -2 : 0;
+            static const char *const ok[] = { "已连接", "每次启动时，OpenDSi", "都会联网校准时间" };
+            res = ask("Wi-Fi", ok, 3, "确定", NULL) == -2 ? -2 : 0;
             break;
         }
-        static const char *const bad[] = { "OpenDSi could not connect.", "Check the password and the", "distance to the router." };
-        int a = ask("Wi-Fi", bad, 3, "Try again", "Cancel");
+        static const char *const bad[] = { "无法连接网络", "请检查密码是否正确", "并靠近路由器重试" };
+        int a = ask("Wi-Fi", bad, 3, "重试", "取消");
         if (a) { net_scan_close(false, false); res = a == -2 ? -2 : 0; break; }
     }
     free(w_rows); w_rows = NULL;
@@ -290,7 +294,7 @@ static int region_run(void)
         snprintf(r[i].label, 34, "%s", clock_zones[i].name);
         if (tz) snprintf(r[i].val, 36, "%c%d:%02d", tz < 0 ? '-' : '+', a / 60, a % 60); else snprintf(r[i].val, 36, "UTC");
     }
-    i = list_run("Your region", "Used for the internet clock", r, &n, clock_zone(), NULL);
+    i = list_run("所在地区", "用于网络校时", r, &n, clock_zone(), NULL);
     free(r);
     if (i >= 0) clock_set_zone(i);
     return i == -2 ? -2 : 0;
@@ -326,20 +330,20 @@ static bool sd_test(u32 *rd, u32 *wr, u32 *acc)                          // KB/s
 }
 static int sdtest_run(void)
 {
-    static const char *const l0[] = { "Testing the speed of your SD card...", "" };
+    static const char *const l0[] = { "正在测试 SD 卡速度…", "" };
     u32 rd = 0, wr = 0, ac = 0;
-    msg_page("SD card", l0, 2); vb_wait();
+    msg_page("SD卡", l0, 2); vb_wait();
     for (u32 t = tm_ms(); net_joining() && tm_ms() - t < 30000;) { ui_idle(); vb_wait(); top_tick(); }
     bool ok = sd_test(&rd, &wr, &ac);
     char a[48], b[48]; const char *l[4] = { a, b, "", "" };
-    if (!ok) { l[0] = "The test failed."; l[1] = "Check the card and its free space."; }
+    if (!ok) { l[0] = "测速失败"; l[1] = "请检查卡片和可用空间"; }
     else {
         bool slow = rd < SD_SLOW_KBS || ac > SD_SLOW_US;
-        snprintf(a, sizeof(a), "Read %lu.%lu MB/s, write %lu.%lu MB/s", (unsigned long)(rd / 1024), (unsigned long)(rd % 1024 * 10 / 1024), (unsigned long)(wr / 1024), (unsigned long)(wr % 1024 * 10 / 1024));
-        snprintf(b, sizeof(b), "Access time %lu.%lu ms", (unsigned long)(ac / 1000), (unsigned long)(ac % 1000 / 100));
-        l[2] = slow ? "This card is slow. Games can stutter" : "Your card is fast enough"; l[3] = slow ? "when they load data. Try another card." : "for OpenDSi.";
+        snprintf(a, sizeof(a), "读 %lu.%lu MB/s  写 %lu.%lu MB/s", (unsigned long)(rd / 1024), (unsigned long)(rd % 1024 * 10 / 1024), (unsigned long)(wr / 1024), (unsigned long)(wr % 1024 * 10 / 1024));
+        snprintf(b, sizeof(b), "访问延迟 %lu.%lu 毫秒", (unsigned long)(ac / 1000), (unsigned long)(ac % 1000 / 100));
+        l[2] = slow ? "卡速较慢，载入游戏时" : "卡速满足"; l[3] = slow ? "可能卡顿，建议换卡" : "OpenDSi 的运行要求";
     }
-    return ask("SD card", l, ok ? 4 : 2, "OK", NULL) == -2 ? -2 : 0;
+    return ask("SD卡", l, ok ? 4 : 2, "确定", NULL) == -2 ? -2 : 0;
 }
 
 // ---------------------------------------------------------- settings ----
@@ -350,10 +354,10 @@ __attribute__((noinline, section(".latez"))) int ui_settings(ui_setting_t *it, i
     for (;;) {
         row_t r[10]; memset(r, 0, sizeof(r));
         for (int i = 0; i < n; i++) { snprintf(r[i].label, 34, "%s", it[i].label); snprintf(r[i].val, 36, "%s", it[i].suffix); r[i].num = it[i].val; r[i].min = it[i].min; r[i].max = it[i].max; r[i].step = it[i].step; r[i].apply = it[i].apply; }
-        static const char *const dk[] = { "Off", "On", "At night" };
-        const char *const lb[6] = { "Dark mode", "Wi-Fi", "Region", "Look for updates", "Crash reports", "SD card test" }, *const vl[6] = { dk[ui_dark % 3], net_ui_ssid(), clock_zones[clock_zone()].name, upd_off ? "Off" : "On", rep_on == 1 ? "On" : "Off", "Start" };
+        static const char *const dk[] = { "关", "开", "夜间" };
+        const char *const lb[6] = { "深色模式", "Wi-Fi", "地区", "检查更新", "崩溃报告", "SD卡测速" }, *const vl[6] = { dk[ui_dark % 3], net_ui_ssid(), clock_zones[clock_zone()].name, upd_off ? "关" : "开", rep_on == 1 ? "开" : "关", "开始" };
         for (int i = 0; i < 6; i++) { snprintf(r[n + i].label, 34, "%s", lb[i]); snprintf(r[n + i].val, 36, "%s", vl[i]); }
-        int cnt = n + 6, i = list_run("Settings", "LEFT / RIGHT: change    A: open    B: back", r, &cnt, sel, NULL);
+        int cnt = n + 6, i = list_run("设置", "左右调整    A 打开    B 返回", r, &cnt, sel, NULL);
         if (i < 0) return i == -2 ? UI_POLL : UI_BACK;
         sel = i;
         i -= n;
@@ -366,15 +370,15 @@ __attribute__((noinline, section(".latez"))) int ui_settings(ui_setting_t *it, i
 
 // ------------------------------------------------------- first setup ----
 #define SETUP_FILE ODSI_DIR "/setup.cfg"
-// Problem reports: asked one time, when the console has Wi-Fi. "No thanks" is the first button: a quick A at the start is not a yes. True: the caller has work.
+// Problem reports: asked one time, when the console has Wi-Fi. "不发送" is the first button: a quick A at the start is not a yes. True: the caller has work.
 __attribute__((noinline, section(".latez"))) static bool rep_ask(void)
 {
     extern void cfg_save(void);
-    static const char *const l[] = { "They help us fix games that crash.", "No files, saves or Wi-Fi data.", "You can turn this off in Settings." };
+    static const char *const l[] = { "报告可帮助修复游戏崩溃问题", "不含文件、存档或网络信息", "可随时在设置中关闭" };
     { extern void nds_box_read(void); nds_box_read(); }                // the last DS game
     if (rep_cfg() || !isDSiMode() || !net_ui_state()) return false;
     ui_hints = 0; top_home();
-    int a = ask("Send crash reports?", l, 3, "No thanks", "Yes");
+    int a = ask("发送崩溃报告？", l, 3, "不发送", "发送");
     ui_hints = 1;
     if (a == -2) return true;
     if (a >= 0) { rep_set(a ? 1 : 2); cfg_save(); }
@@ -389,19 +393,19 @@ static int ui_setup(void)
 {
     mkdir("/roms", 0777); mkdir("/roms/gba", 0777); mkdir("/roms/nds", 0777);
     top_home();
-    static const char *const hi[] = { "Welcome to OpenDSi!", "Three short steps: your region,", "an SD card test, and Wi-Fi." };
-    static const char *const wf[] = { "With Wi-Fi you can add games from", "your computer or phone, and OpenDSi", "sets the clock. This is optional." };
-    static const char *const end[] = { "OpenDSi is ready.", "Copy your games to the SD card:", "/roms/gba and /roms/nds" };
-    int a = ask("First setup", hi, 3, "Start", "Skip");
+    static const char *const hi[] = { "欢迎使用 OpenDSi", "接下来将选择地区、", "测试卡速并设置 Wi-Fi" };
+    static const char *const wf[] = { "连接后可用电脑或手机", "传送游戏并自动校时", "也可以跳过网络设置" };
+    static const char *const end[] = { "设置完成", "请把游戏放入以下目录", "/roms/gba 和 /roms/nds" };
+    int a = ask("初始设置", hi, 3, "开始", "跳过");
     if (a == -2) return UI_POLL;
     if (!a) {
         if (region_run() == -2 || sdtest_run() == -2) return UI_POLL;
-        a = ask("Wi-Fi", wf, 3, "Set up", "Not now");
+        a = ask("Wi-Fi", wf, 3, "设置", "稍后");
         if (a == -2 || (!a && wifi_run() == -2)) return UI_POLL;
     }
     FILE *f = fopen(SETUP_FILE, "w");
     if (f) { fprintf(f, "done=%s\n", ODSI_VERSION); fclose(f); }
-    if (ask("First setup", end, 3, "OK", NULL) == -2) return UI_POLL;
+    if (ask("初始设置", end, 3, "确定", NULL) == -2) return UI_POLL;
     return UI_BACK;
 }
 
@@ -487,7 +491,7 @@ __attribute__((section(".text.test_ui"))) void ui_test(int n)
     demo_i = n > 200 ? (u32)n - 200 : 0; ui_home(false); demo_i = 0; ui_browse(UI_GBA, p, sizeof(p)); test_log("browser");
     demo_i = n > 60 ? (u32)n - 60 : 0; ui_browse(UI_GBA, p, sizeof(p)); demo_i = n > 60 ? (u32)n - 60 : 0; ui_home(false); test_log("home again");
     static int tv[3] = { 50, 10, 3 };
-    ui_setting_t it[3] = { { "Game volume", &tv[0], 0, 100, 10, " %", NULL }, { "DSi volume", &tv[1], 0, 31, 1, " / 31", NULL }, { "Brightness", &tv[2], 1, 5, 1, " / 5", NULL } };
+    ui_setting_t it[3] = { { "游戏音量", &tv[0], 0, 100, 10, " %", NULL }, { "主机音量", &tv[1], 0, 31, 1, " / 31", NULL }, { "亮度", &tv[2], 1, 5, 1, " / 5", NULL } };
     demo_i = n > 200 ? (u32)n - 200 : 0; ui_settings(it, 3); test_log("settings");
     demo_i = n > 200 ? (u32)n - 200 : 0; ui_video(); polled = false; top_home(); region_run(); test_log("region");
     demo_n = 0; ui_nonet = false; BOOTLOG("UITEST", "end");

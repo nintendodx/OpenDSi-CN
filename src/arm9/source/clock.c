@@ -54,14 +54,14 @@ static bool summer(time_t utc, int tz, const char *rule)
 
 // Regions of the setup (standard time in minutes east of UTC, summer time rule).
 const clock_zone_t clock_zones[] = {
-    { "Hawaii", -600, "none" }, { "Alaska", -540, "us" }, { "Los Angeles, Vancouver", -480, "us" }, { "Phoenix", -420, "none" }, { "Denver, Calgary", -420, "us" },
-    { "Chicago, Winnipeg", -360, "us" }, { "Mexico City", -360, "none" }, { "New York, Toronto", -300, "us" }, { "Bogota, Lima", -300, "none" },
-    { "Halifax", -240, "us" }, { "Caracas, La Paz", -240, "none" }, { "Sao Paulo, Buenos Aires", -180, "none" }, { "Azores", -60, "eu" },
-    { "London, Dublin, Lisbon", 0, "eu" }, { "Reykjavik", 0, "none" }, { "Paris, Berlin, Warsaw", 60, "eu" }, { "Lagos", 60, "none" },
-    { "Athens, Helsinki", 120, "eu" }, { "Johannesburg", 120, "none" }, { "Istanbul, Moscow, Riyadh", 180, "none" }, { "Dubai", 240, "none" },
-    { "Karachi", 300, "none" }, { "Delhi, Mumbai", 330, "none" }, { "Dhaka", 360, "none" }, { "Bangkok, Jakarta", 420, "none" },
-    { "Beijing, Singapore, Perth", 480, "none" }, { "Tokyo, Seoul", 540, "none" }, { "Darwin", 570, "none" }, { "Adelaide", 570, "au" }, { "Brisbane", 600, "none" },
-    { "Sydney, Melbourne", 600, "au" }, { "Auckland", 720, "nz" },
+    { "夏威夷", -600, "none" }, { "阿拉斯加", -540, "us" }, { "洛杉矶、温哥华", -480, "us" }, { "菲尼克斯", -420, "none" }, { "丹佛、卡尔加里", -420, "us" },
+    { "芝加哥、温尼伯", -360, "us" }, { "墨西哥城", -360, "none" }, { "纽约、多伦多", -300, "us" }, { "波哥大、利马", -300, "none" },
+    { "哈利法克斯", -240, "us" }, { "加拉加斯、拉巴斯", -240, "none" }, { "圣保罗、布宜诺斯艾利斯", -180, "none" }, { "亚速尔群岛", -60, "eu" },
+    { "伦敦、都柏林、里斯本", 0, "eu" }, { "雷克雅未克", 0, "none" }, { "巴黎、柏林、华沙", 60, "eu" }, { "拉各斯", 60, "none" },
+    { "雅典、赫尔辛基", 120, "eu" }, { "约翰内斯堡", 120, "none" }, { "伊斯坦布尔、莫斯科", 180, "none" }, { "迪拜", 240, "none" },
+    { "卡拉奇", 300, "none" }, { "德里、孟买", 330, "none" }, { "达卡", 360, "none" }, { "曼谷、雅加达", 420, "none" },
+    { "北京、新加坡、珀斯", 480, "none" }, { "东京、首尔", 540, "none" }, { "达尔文", 570, "none" }, { "阿德莱德", 570, "au" }, { "布里斯班", 600, "none" },
+    { "悉尼、墨尔本", 600, "au" }, { "奥克兰", 720, "nz" },
 };
 const int clock_nzone = sizeof(clock_zones) / sizeof(clock_zones[0]);
 static int zone = -1;
@@ -173,9 +173,8 @@ void clock_start(void)
 // "09:34 Thu Dec 12" (the RTC holds local time).
 void clock_text(char *buf, int n)
 {
-    static const char *const wd[7] = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" };
-    static const char *const mo[12] = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
+    static const char *const wd[7] = { "周日", "周一", "周二", "周三", "周四", "周五", "周六" };
     time_t t = time(NULL);
     struct tm *tm = gmtime(&t);
-    snprintf(buf, (size_t)n, "%02d:%02d %s %s %d", tm->tm_hour, tm->tm_min, wd[tm->tm_wday % 7], mo[tm->tm_mon % 12], tm->tm_mday);
+    snprintf(buf, (size_t)n, "%02d:%02d  %d月%d日 %s", tm->tm_hour, tm->tm_min, tm->tm_mon+1, tm->tm_mday, wd[tm->tm_wday % 7]);
 }
