@@ -13,7 +13,7 @@ NAME		?= OpenDSi
 
 GAME_TITLE	?= OpenDSi CN
 GAME_SUBTITLE	?= NDS / GBA
-GAME_AUTHOR	?= OpenDSi 0.5.6 CN
+GAME_AUTHOR	?= OpenDSi 0.5.8 CN
 GAME_ICON	?= $(BLOCKSDS)/sys/icon.gif
 
 # A compile_commands.json file is created if this is set to 1

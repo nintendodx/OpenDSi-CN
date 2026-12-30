@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.5.8
+
+- Fixed missing text and graphics in some GBA games.
+- Improved GBA sound accuracy and volume.
+- Improved GBA graphics accuracy.
+
+## 0.5.7
+
+- Fixed Mario & Luigi: Bowser's Inside Story.
+- Fixed Pokémon Dash and Tropix! Your Island Getaway.
+- Fixed black screens in several newer Nintendo DS games.
+- Fixed a rare freeze while connecting to Wi-Fi.
+- Smoother GBA games from the second start on.
+- Faster start and shorter loading times in Nintendo DS games.
+- The exit buttons now also work when a Nintendo DS game has frozen.
+- Clearer messages for files that cannot run.
+- More complete problem reports.
+
 ## 0.5.6
 
 - Fixed DK: King of Swing: stuck world map and incomplete bosses.

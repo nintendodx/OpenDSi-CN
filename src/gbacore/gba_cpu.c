@@ -125,6 +125,7 @@ void gba_reset(gba_t *g)
     // mode, neutral background scaling. Sonic Advance 1/2 test RCNT first: 0 = started over a link cable, and the
     // game waited for ever in its 4-player lobby.
     IO16(g, 0x134) = 0x8000;
+    IO16(g, 0x088) = 0x0200; g->io[0x300] = 1;      // T376: SOUNDBIAS, POSTFLG after the BIOS
     g->sio_on = 0;
     // T137: the cartridge starts in the middle of a frame, not at line 0 (the BIOS ends when its own frame work ends). The exact
     // line is not documented; 126 was the only one of 0, 1, 126, 160, 200 with which all 412 test games start (Daredevil hangs
@@ -490,9 +491,16 @@ __attribute__((GBA_L9 noinline, long_call)) u32 xl_movs_op(gba_t *g, u32 pc, u32
     *tn = *tx = 0;
     return 0xE1B0F00E;
 }
+#ifdef ARM9
+#define XL_ARMFN __attribute__((noinline, long_call, used, section(".twl.text"), target("arm"), optimize("O2")))
+#else
+#define XL_ARMFN __attribute__((noinline))
+#endif
+u32 xl_arm_op(gba_t *g, u32 pc, u32 *tn, u32 *tx) XL_ARMFN;      // T306
+u32 xl_arm_go(gba_t *g, u32 pc, u32 op, u32 *x) XL_ARMFN;
 GBA_NWT3 u32 gba_xl_swi(gba_t *g, u32 pc, u32 *tn, u32 *tx)
 {
-    if (!(g->cpsr & F_T)) return xl_movs_op(g, pc, tn, tx);
+    if (!(g->cpsr & F_T)) return xl_arm_op(g, pc, tn, tx);
     if (g->pipe_n || g->on_trace || ((pc >> 24) - 2 > 1 && (pc >> 24) - 8 > 1)) return 0;
     u32 op = rd16(g, pc, pc);
     if ((op >> 8) != 0xDF) return 0;
@@ -511,7 +519,8 @@ GBA_NWT3 u32 gba_xl_swi(gba_t *g, u32 pc, u32 *tn, u32 *tx)
 u32 xl_dma_one(gba_t *g, u32 a, u32 val, u32 r10);
 // T214: a load or store of an I/O register with an event due (gba_xl_io left xl_iodue = the cycles not yet ticked there): xl_due, below.
 u32 xl_iodue GBA_DTCMB;
-__attribute__((GBA_L9 noinline, long_call, target("arm"), optimize("O2"))) u32 gba_xl_stm(gba_t *g, u32 pc, u32 t, u32 n, u32 x)
+__attribute__((naked, used, noinline, section(".late9"), target("arm"))) static void gba_xl_stm_place(void) { __asm__ volatile(".space 660"); }      // T351: the old place
+__attribute__((section(".nwx"), noinline, long_call, target("arm"), optimize("Os"))) u32 gba_xl_stm(gba_t *g, u32 pc, u32 t, u32 n, u32 x)
 {
     if (((pc >> 24) - 2 > 1 && (pc >> 24) - 8 > 1) || g->pipe_n || g->on_trace || g->hbl_lazy || g->pf_live) return 0;
     if (g->tick_pending + g->ins_pending + n + x >= g->next_event) return 0;
@@ -548,7 +557,7 @@ __attribute__((GBA_L9 noinline)) static u32 xl_movs(gba_t *g, u32 pc, u32 *x)
 }
 GBA_NWTAIL GBA_ARMFN __attribute__((noinline)) u32 gba_xl_swiwait(gba_t *g, u32 pc, u32 op, u32 *x)   // cold: NWRAM tail (no shift of hot code)
 {
-    if (__builtin_expect(op >> 31, 0)) return xl_movs(g, pc, x);
+    if (__builtin_expect(op >> 31, 0)) return xl_arm_go(g, pc, op, x);   // T306
     g->r[15] = pc + 4;
     u32 npc;
     if ((op & 0xFF) == 6 && g->r[1] && !g->on_swi) {        // T211: Div (FIFA 126 per frame, Cruis'n 97): do_swi + gba_hle_swi, both in main RAM
@@ -576,6 +585,47 @@ GBA_NWTAIL GBA_ARMFN __attribute__((noinline)) u32 gba_xl_swiwait(gba_t *g, u32 
     u32 fc = t_fetch(g, pc + 4, false) + t_branch(g, npc, g->cpsr & F_T);
     *x = fc > 1 ? fc - 1 : 0;
     return npc;
+}
+// T306: BIOS calls 6-10 (Div, DivArm, Sqrt, ArcTan, ArcTan2) in ARM state: they only change registers. An ARM call that goes on with the next
+// instruction is no taken branch (run_arm): no refill, and an event that comes due in it waits for the next taken branch; then the interpreter does it.
+u32 xl_arm_op(gba_t *g, u32 pc, u32 *tn, u32 *tx)
+{
+    if (g->pipe_n || g->on_trace || ((pc >> 24) - 2 > 1 && (pc >> 24) - 8 > 1)) return 0;
+    u32 op = rd32(g, pc, pc);
+    if ((op >> 24) != 0xEF) return op == 0xE1B0F00E ? xl_movs_op(g, pc, tn, tx) : 0;
+    if ((op >> 16 & 0xFF) - 6 > 4 || g->on_swi || g->tick_pending + g->ins_pending + *tn + *tx + 128 >= g->next_event) return 0;
+    g->ins_pending += *tn;
+    if (*tx) GBA_CYC(g, *tx);
+    gba_fold(g);
+    *tn = *tx = 0;
+    return op;
+}
+u32 xl_arm_go(gba_t *g, u32 pc, u32 op, u32 *x)
+{
+    if ((op >> 24) != 0xEF) return xl_movs(g, pc, x);
+    u32 num = op >> 16 & 0xFF, next = pc + 4;
+    if (num == 6 && g->r[1]) {                               // Div, as in gba_xl_swiwait
+        u32 a = g->r[0], b = g->r[1], sg = a ^ b, sa = a, q = 0;
+        if ((s32)a < 0) a = 0u - a;
+        if ((s32)b < 0) b = 0u - b;
+        if (a >= b) {
+            u32 k = (u32)__builtin_clz(b) - (u32)__builtin_clz(a);
+            b <<= k;
+            do { q <<= 1; if (a >= b) { a -= b; q |= 1; } b >>= 1; } while (k--);
+        }
+        g->phase = GBA_PH_OTHER;
+        g->epoch++;
+        g->brk = 1;
+        g->r[3] = q;
+        g->r[0] = (s32)sg < 0 ? 0u - q : q;
+        g->r[1] = (s32)sa < 0 ? 0u - a : a;
+        GBA_CYC(g, 40);
+        g->bios_last = 0xE3A02004;
+        g->r[15] = next;
+    } else do_swi(g, num, pc, next, op);
+    u32 fc = t_fetch(g, pc + 8, true);
+    *x = fc > 1 ? fc - 1 : 0;
+    return next;
 }
 
 // ------------------------------------------------------------------ ARM ---
@@ -1774,7 +1824,7 @@ LATE9_FN static bool w2_learn(gba_t *g, u32 head)
     bool t = g->cpsr & F_T, soft, lng = true;
     if (w2_nope[slot] == head) return false;
     wait_pc = 1;
-    const u8 *cp;                                            // the code: one plain piece
+    const u8 *cp = 0;                                        // the code: one plain piece; 0: no such piece, "soft" has no value yet (T367)
     u32 len = t ? 20 : 40;
     if (rg == 2 && (head & 0x3FFFF) + len <= 0x40000) cp = &g->ewram[head & 0x3FFFF];
     else if (rg == 3 && (head & 0x7FFF) + len <= 0x8000) cp = &g->iwram[head & 0x7FFF];
@@ -1961,7 +2011,7 @@ restart:
     wait_pc = head;
     return true;
 nope:
-    if (soft) { lng = false; goto restart; }
+    if (soft && cp) { lng = false; goto restart; }
     w2_nope[slot] = head;
     return false;
 }
@@ -2110,6 +2160,19 @@ LATE9_FN static bool wait_idle(gba_t *g, u64 room)
     return true;
 }
 
+static u32 wait_again LATE9_DATA;                            // wait_learn: interrupted tries (T353: gba_spin_again sets it back)
+#if defined(ARM9) && defined(__NDS__)
+__attribute__((noinline, long_call, section(".twlz.text"), target("thumb"), optimize("Os")))
+#endif
+void gba_spin_again(gba_t *g)
+{   // T353: once per 60 pictures: "in a row" ends here (it went on for ever, also in the next game). Given up: forget the refused loops
+    if (wait_again >= 32) {
+        wait_nope[0] = wait_nope[1] = 1;
+        for (int i = 0; i < 16; i++) w2_nope[i] = 1;
+    }
+    wait_again = 0;
+}
+
 LATE9_FN static bool wait_learn(gba_t *g, u32 *ppc, u64 max_instructions)
 {
     if (*ppc == wait_pc && wt.path == 5 && wt.vt == g->t_epoch) {
@@ -2201,9 +2264,8 @@ LATE9_FN static bool wait_learn(gba_t *g, u32 *ppc, u64 max_instructions)
     *ppc = pc;
     if (rdm & wrm) pure = false;                             // an input that the pass changes (a counter)
     if (vs) {
-        static u32 again LATE9_DATA;                         // an event in the VCOUNT read ended the pass: learn again (at most 32 times in a row)
-        if (vs == 3 && !tk) { path = 3; wt.vok = 0; again = 0; }
-        else if (pure && !back && ++again < 32) return true;
+        if (vs == 3 && !tk) { path = 3; wt.vok = 0; wait_again = 0; }
+        else if (pure && !back && ++wait_again < 32) return true;   // an event in the VCOUNT read ended the pass: learn again (at most 32 times in a row)
         else pure = false;
     }
     if (pure && back && nl) {
@@ -2758,7 +2820,8 @@ u32 gba_verify_steps(gba_t *g, u32 pc, bool thumb, u32 n, u32 *end_pc)
 // An IRQ that can be taken now, a frame end or a stop comes after this instruction, not before it: the instruction is done here by
 // the interpreter; 1: then the caller's event point, 2: then gba_run (a frame ended or the run stops).
 static u64 run_max;
-__attribute__((GBA_L9 noinline, long_call, target("arm"), optimize("O2"))) u32 xl_due(gba_t *g, u32 *ppc, u32 n, u32 x)
+__attribute__((naked, used, noinline, section(".late9"), target("arm"))) static void xl_due_place(void) { __asm__ volatile(".space 472"); }      // T351: the old place
+__attribute__((section(".nwx"), noinline, long_call, target("arm"), optimize("Os"))) u32 xl_due(gba_t *g, u32 *ppc, u32 n, u32 x)
 {
     u32 fr = g->frames, due = xl_iodue;
     xl_iodue = 0;
@@ -2823,7 +2886,14 @@ u32 gba_hbi(gba_t *g, u32 p, u32 adv), gba_irq_go(gba_t *g, u32 *ppc);
 #define IRQ_COLD __attribute__((noinline))
 #endif
 IRQ_COLD static void irq_r12(gba_t *g) { if (gba_in_wait(g, g->r[14] - 4)) g->r[12] = 0x04000000; }   // in the stub, before its lr is set
+#ifdef __NDS__
+void gba_irq_poll2(gba_t *g, u32 *ppc) __attribute__((long_call));
+__attribute__((naked, noinline, long_call, section(".latez"), target("thumb"))) void gba_irq_poll(gba_t *g, u32 *ppc) { __asm__ volatile("ldr r3, 1f\n bx r3\n .align 2\n1: .word gba_irq_poll2\n .space 208"); }      // T351: the old place and size
+__attribute__((noinline, long_call, section(".nwx"), target("arm"), optimize("Os"))) void gba_irq_poll2(gba_t *g, u32 *ppc)
+#else
 IRQ_COLD void gba_irq_poll(gba_t *g, u32 *ppc)
+#define gba_irq_poll2 gba_irq_poll
+#endif
 {
     u32 pc = *ppc, rd, a, n, hr = (pc >> 24) & 15;
     if (g->pipe_n || (hr != 3 && hr != 2 && hr < 8)) return;
@@ -2844,9 +2914,13 @@ IRQ_COLD void gba_irq_poll(gba_t *g, u32 *ppc)
     *ppc = pc + n; g->r[15] = pc + 3 * n;
 }
 // gba_irq_go, for a VBlank or VCOUNT IRQ or in a wait: the load above, then r12 as the handler sees it.
-IRQ_COLD u32 gba_irq_pre(gba_t *g, u32 *ppc)
+#ifdef __NDS__
+__attribute__((naked, used, noinline, section(".latez"), target("thumb"))) static void gba_irq_pre_place(void) { __asm__ volatile(".space 68"); }      // T351: the old place
+__attribute__((noinline, long_call, section(".nwx"), target("arm"), optimize("Os")))
+#endif
+u32 gba_irq_pre(gba_t *g, u32 *ppc)
 {
-    if (GBA_IRQ_LINE(g)) gba_irq_poll(g, ppc);
+    if (GBA_IRQ_LINE(g)) gba_irq_poll2(g, ppc);
     return gba_in_wait(g, *ppc) ? 0x04000000 : g->r[12];
 }
 GBA_HOTREL __attribute__((noinline)) u32 gba_xl_event(gba_t *g, u32 *ppc, u32 n, u32 x, bool due)
@@ -2938,7 +3012,7 @@ u32 gba_noirqhle GBA_DTCMB;                        // A/B: the interpreter runs 
 #endif
 #if defined(ARM9) && defined(__NDS__)
 // T245: bios_irq_hle is small now (-Os): this space (free) keeps the code after it at its place (cache sets).
-__attribute__((section(".nwram.text.bios_irq_hle"), used, naked, noinline, target("arm"))) static void irq_hle_pad(void) { __asm__ volatile(".space 0x4d4"); }
+__attribute__((section(".nwram.text.bios_irq_hle"), used, naked, noinline, target("arm"))) static void irq_hle_pad(void) { __asm__ volatile(".space 4"); }
 #endif
 // v133: in ITCM (release), ARM, -Os: the IRQ path ran it cold from NWRAM (I-cache
 // misses after the game's native code: DSi DEV Jimmy Neutron ~450 cycles per BIOS step).

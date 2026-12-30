@@ -449,6 +449,7 @@ GBA_COLD static void batch_all(uint32_t frames, const char *list)
         if (st) { *st++ = 0; ef = strchr(st, '\t'); if (ef) { *ef++ = 0; ks = strchr(ef, '\t'); if (ks) { *ks++ = 0; ms = strchr(ks, '\t'); if (ms) *ms++ = 0; } } }
         static uint32_t mdef; static bool mdef_set;
         if (!mdef_set) { mdef = gba_measure_from; mdef_set = true; }
+        if (ms) batch_play = strchr(ms, 'P') != NULL;           // T329: "1200P": this item in play mode (native speed)
         gba_measure_from = ms && *ms ? (uint32_t)atoi(ms) : mdef;
 #ifdef ODSI_IPROF
         { extern uint32_t gba_iprof_auto; if (gba_iprof_auto) { gba_iprof_lo = gba_measure_from; gba_iprof_hi = ef ? (uint32_t)atoi(ef) : frames; } }   // IPROF AUTO: this ROM's window
@@ -496,6 +497,12 @@ static void afterrun_restart(bool ok)
     while (1)
         swiWaitForVBlank();
 }
+extern const char dw_s[5][32];   // T277
+__attribute__((noinline, long_call, section(".twl.text"))) static bool gba_fits(u32 size, gba_run_result_t *r)
+{
+    if (size <= 32u << 20) return true;
+    memcpy(r->reason, dw_s[4], 32); return false;
+}
 
 static void run_gba_inner(const char *path, bool examine_only, uint32_t frames)
 {
@@ -539,7 +546,7 @@ static void run_gba_inner(const char *path, bool examine_only, uint32_t frames)
         set_msg("Exit: hold L+R+START+SELECT.");
         draw_top();
         if (play_wifi_off) net_pause();
-        ok = gba_play(path, st, play_frames, &r);
+        ok = gba_fits(g.size, &r) && gba_play(path, st, play_frames, &r);   // T277
         // The save and the logs are on the SD now (run_common: save_flush,
         // tm_defer). With the radio off during the game, restart instead of the
         // radio rejoin (the ARM7 stops seen 2026-11-30 came in that rejoin).
@@ -598,6 +605,11 @@ static void run_file(const char *path, bool examine_only)
     }
 }
 
+__attribute__((noinline, long_call, section(".twl.text"))) static void start_error(const char *c)
+{
+    bool dw = c && !strcmp(c + 7, dw_s[0]);
+    ui_error(dw ? dw_s[1] : "游戏未启动", dw ? dw_s[2] : "游戏文件可能已损坏", !c ? "unknown" : strncmp(c + 7, dw_s[3], 21) ? c + 7 : dw_s[3]);   // the long text does not fit in the box
+}
 static void net_run_request(const char *path)
 {
     // Called from the net handler. Run after the handler returns.
@@ -1491,7 +1503,7 @@ __attribute__((noinline)) static void go_home(bool intro)   // noinline: its loc
                 run_file(p, false);                  // back here only on an error: show it
                 ui_load = false;
                 char *c = strstr(message, "Cause: ");
-                if (!pending_run[0]) ui_error("游戏未启动", "游戏文件可能已损坏", c ? c + 7 : "unknown");
+                if (!pending_run[0]) start_error(c);   // T277
                 ui_run = false;
                 if (pending_run[0]) goto out;
             }

@@ -1,13 +1,17 @@
 # OpenDSi-CN
 
-神游 iQue DSi / Nintendo DSi 的简体中文游戏启动器。基于 [HorrorPills/OpenDSi 0.5.6](https://github.com/HorrorPills/OpenDSi/tree/0.5.6)，由 nintendodx 独立维护。
+神游 iQue DSi / Nintendo DSi 的简体中文游戏启动器。基于 [HorrorPills/OpenDSi 0.5.8](https://github.com/HorrorPills/OpenDSi/tree/0.5.8)，由 nintendodx 独立维护。
 
-**[下载中文测试版](https://github.com/nintendodx/OpenDSi-CN/releases/tag/v0.5.6-cn.1-beta)** · [报告问题](https://github.com/nintendodx/OpenDSi-CN/issues) · [原版说明](README.upstream.md)
+**[下载中文测试版](https://github.com/nintendodx/OpenDSi-CN/releases/tag/v0.5.8-cn.1-beta)** · [报告问题](https://github.com/nintendodx/OpenDSi-CN/issues) · [原版说明](README.upstream.md)
+
+## 本版更新
+
+同步 [0.5.7 和 0.5.8 更新](CHANGELOG.md)，改进 NDS 游戏兼容性、读盘速度和 GBA 音画。当前工具链不提供线程等待标记，部分卡死诊断使用原有回退逻辑。升级前请备份 .sav 和 .gst 文件，旧版即时存档的跨版本恢复未经实机验证。
 
 ## 安装与回退
 
 1. 需要能运行自制软件的 DSi。先备份 SD 卡上的原启动程序、OpenDSi 文件夹和游戏存档。
-2. 下载发布页中的 **OpenDSi-CN-v0.5.6-cn.1-beta.zip**。把压缩包里的目录合并到机身 SD 卡根目录。保留 `/OpenDSi/round.cnf`，缺少字库会导致中文无法显示。
+2. 下载发布页中的 **OpenDSi-CN-v0.5.8-cn.1-beta.zip**。把压缩包里的目录合并到机身 SD 卡根目录。保留 `/OpenDSi/round.cnf`，缺少字库会导致中文无法显示。
 3. 从 Unlaunch 或已有启动器手动运行 `OpenDSi-CN.nds`。测试版使用独立文件名，不改变默认开机设置。游戏放在 `/roms/nds/` 和 `/roms/gba/`。
 4. 回退时重新启动原来的程序，必要时恢复备份。内置在线更新面向原版，中文版请从本仓库下载更新。
 
@@ -27,9 +31,9 @@
 
 ## Development
 
-Unofficial Simplified Chinese fork of OpenDSi. Based on upstream tag 0.5.6 (b9aa088). Modified 2026-12-30 by nintendodx. Changes include CJK rendering, localized UI, experimental NDS cheats and GBA state slots. The first beta has only been tested under emulation.
+Unofficial Simplified Chinese fork of OpenDSi. Based on upstream tag 0.5.8 (8e55110). Modified 2026-12-30 by nintendodx. Changes include CJK rendering, localized UI, experimental NDS cheats and GBA state slots. This beta has only been tested under emulation.
 
-`main` tracks upstream. `develop` contains Chinese development. `release/0.5.6-cn` is the beta maintenance branch.
+`main` tracks upstream. `develop` contains Chinese development. `release/0.5.8-cn` is the beta maintenance branch.
 
 ### Build
 

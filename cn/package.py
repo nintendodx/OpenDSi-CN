@@ -2,7 +2,7 @@ from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
 from hashlib import sha256
 
-out = Path('dist/OpenDSi-CN-v0.5.6-cn.1-beta.zip')
+out = Path('dist/OpenDSi-CN-v0.5.8-cn.1-beta.zip')
 with ZipFile(out, 'w', ZIP_DEFLATED) as archive:
     archive.write('src/OpenDSi.nds', 'OpenDSi-CN.nds')
     archive.write('dist/OpenDSi/round.cnf', 'OpenDSi/round.cnf')
