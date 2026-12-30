@@ -1,16 +1,17 @@
 // Snapshot only after gba_run returns. Restore only on a fresh core.
 static u8 *snap;
 static u32 snap_n;
-static bool snap_pause, snap_resume;
+static bool snap_pause, slot_enabled;
+#define RESUME_FILE "/OpenDSi/cn3-resume.tmpstate"
 extern int ui_slots(const char *path, const u32 *dates);
 static bool slot_verify(const char *path)
 {
-    static u8 part[4096];
+    u8 *part=snap+GBA_STATE_MAX;
     FILE *f=fopen(path,"rb");
     if (!f) return false;
     u32 crc=0, tail=0, left=snap_n;
     while(left) {
-        u32 n=left>sizeof part?sizeof part:left;
+        u32 n=left>4096?4096:left;
         if(fread(part,1,n,f)!=n || (left==snap_n && memcmp(part,snap,16))) break;
         crc=odsi_crc32(crc,part,n);
         left-=n;
@@ -28,7 +29,15 @@ static bool slot_write(const char *path)
     FILE *f=fopen(tmp,"wb");
     if(!f) return false;
     u32 crc=odsi_crc32(0,snap,snap_n);
-    bool ok=fwrite(snap,1,snap_n,f)==snap_n && fwrite(&crc,1,4,f)==4;
+    u32 pos=0;
+    while(pos<snap_n){
+        u32 n=snap_n-pos;
+        if(n>16384)n=16384;
+        if(fwrite(snap+pos,1,n,f)!=n)break;
+        pos+=n;
+        crash_main_beat++;
+    }
+    bool ok=pos==snap_n && fwrite(&crc,1,4,f)==4;
     if(fclose(f) || !ok || !slot_verify(tmp)) {remove(tmp);return false;}
     bool old=access(path,F_OK)==0;
     if(old) {
@@ -40,20 +49,20 @@ static bool slot_write(const char *path)
     return true;
 }
 static char slot_path[5][72];
-static int slot_status;
+
 int gba_slot_action(int i,bool load)
 {
-    if(i<0 || i>=5)return 0;
+    if(i<0 || i>5 || (i==5 && load) || !snap || !snap_n)return 0;
     bool wp=crash_wd_pause;
     crash_wd_pause=true;
-    const char *p=slot_path[i];
+    const char *p=i==5?RESUME_FILE:slot_path[i];
     bool ok=load?slot_verify(p):slot_write(p);
-    if(ok && load)snprintf(gba_state_file,sizeof gba_state_file,"%s",p);
+    if(ok)snprintf(gba_state_file,sizeof gba_state_file,"%s",p);
     crash_main_beat++;
     crash_wd_pause=wp;
     return ok;
 }
-static void slot_menu(const char *path)
+static int slot_menu(const char *path)
 {
     u32 dates[5]={0};
     u32 id=odsi_crc32(0,snap+8,4);
@@ -67,6 +76,5 @@ static void slot_menu(const char *path)
         struct stat st;
         if(!stat(p,&st))dates[i]=st.st_mtime?st.st_mtime:1;
     }
-    slot_status=ui_slots(path,dates);
-    snap_resume=slot_status!=2;
+    return ui_slots(path,dates);
 }

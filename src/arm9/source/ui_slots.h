@@ -22,7 +22,12 @@ __attribute__((noinline)) static int slot_list(const char *path,const u32 *dates
     int sel=0,n=6;
     for(;;){
         int k=list_run("即时存档","A 选择     B 继续游戏",rows,&n,sel,NULL);
-        if(k<=0)return 0;
+        if(k<=0){
+            if(gba_slot_action(5,false))return 0;
+            const char *msg[]={"无法写入临时进度","退出将丢失未保存的进度"};
+            if(ask("空间不足或写入失败",msg,2,"返回","退出游戏")==1)return -1;
+            continue;
+        }
         sel=k;
         bool used=dates[k-1]!=0;
         const char *info[]={rows[k].label,rows[k].val};
