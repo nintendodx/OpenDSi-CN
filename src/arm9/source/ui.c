@@ -430,6 +430,12 @@ static void draw_status(u16 *fb, u32 ga, bool browse)   // the four corners
     draw_text(fb, &ui_font_s, 256 - 8 - w, cap_y(&ui_font_s, 4, 12), sd_txt, C_SOFT, ga);
     struct { char k; const char *t; } h2[3] = { { 'A', "打开" }, { browse ? 'X' : 'Y', browse ? "收藏" : "工具" }, { 'Y', "删除" } };
     int n = ui_hints == 0 ? 0 : browse ? 3 : net_dev() ? 2 : 1, x = 250;                                  // Tools: development consoles only
+    if (!browse && ui_hints && (ui_where == 1 || fb == home_top || fb != top_buf)) {
+        const char *build = "v" ODSI_VERSION "-CN.2";
+        x -= text_w(&ui_font_xs,build);
+        draw_text(fb,&ui_font_xs,x,cap_y(&ui_font_xs,174,13),build,C_SOFT,ga);
+        x -= 10;
+    }
     for (int i = n - 1; i >= 0; i--) {                                                // right-aligned
         x -= text_w(&ui_font_s, h2[i].t);
         draw_text(fb, &ui_font_s, x, cap_y(&ui_font_s, 174, 13), h2[i].t, C_SOFT, ga);
@@ -802,9 +808,11 @@ static void home_bot(int sel)
     home_clock();
     for (int i = 0; i < HN; i++) home_item(bot_buf, i, false);
     home_rdy = 0; home_sel(sel);
-    char v[56];
-    snprintf(v, sizeof(v), home_new ? "OpenDSi CN %s / 官方 %s" : "OpenDSi CN %s", ODSI_VERSION, upd_ver);     // quiet, light gray
-    text_mid(bot_buf, &ui_font_xs, 128, 177, 11, v, home_new ? C_CYAN : pal->ver);
+    if (home_new) {
+        char v[56];
+        snprintf(v,sizeof v,"官方更新 %s",upd_ver);
+        text_mid(bot_buf,&ui_font_xs,128,177,11,v,C_CYAN);
+    }
     sel_box = home_box(sel); bot_rows(0, 192);                                       // on the screen in the next VBlank
 }
 
@@ -1330,5 +1338,3 @@ int ui_browse(int what, char *out, int out_n)
 #include "ui_upload.h"
 #include "ui_update.h"
 #include "cheat_ui.h"
-
-#include "ui_slots.h"
