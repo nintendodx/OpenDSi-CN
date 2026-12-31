@@ -762,6 +762,11 @@ static const u32 *reach(const u32 *to)
 #endif
     u32 delta = (u32)(uintptr_t)tg - (u32)(uintptr_t)ven_target;
     bool packed = !gba_astra_off && !gba_astra_ven_off && delta >= sizeof(ven_target) && delta <= 4095;
+#ifndef XLB_HOST
+    // Without the ITCM mirror, emitted helper calls can arrive with r12
+    // holding a temporary rather than tg. Use the PC-relative pool instead.
+    if (!mirror_on || !mirror_safe) packed = false;
+#endif
     if (packed) {
         u32 i = 0;
         for (; i < tier_nven && i < DT_VEN; i++)
