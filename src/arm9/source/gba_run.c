@@ -985,10 +985,16 @@ __attribute__((noinline, long_call, section(".twlz.text"), target("thumb"), opti
     return ms;
 }
 
-ROM_FN static void cn4_flush(u32 frame, u32 *last)
+ROM_FN static void cn5_flush(u32 frame, u32 *last)
 {
-    if (slot_enabled && (frame==1 || frame==60 || frame==300)) {
-        TRAPLOG("CN4_FRAME","n=%lu jit=%d",(unsigned long)frame,gba_jita_on);
+    if (slot_enabled && (frame==1 || frame==10 || frame==60 || frame==120 || frame==300 || frame==600)) {
+        gba_t *g=R->g;
+        unsigned varied=0;
+        for(unsigned i=0;i<38400;i+=97)
+            varied+=((u16*)g->vram)[i]!=((u16*)g->vram)[0];
+        TRAPLOG("CN5_FRAME","n=%lu jit=%d pc=%08lx gba=%04x ds=%08lx bright=%04x vbl=%lu varied=%u keys=%03x",
+            (unsigned long)frame,gba_jita_on,(unsigned long)g->r[15],IO16(g,0),
+            (unsigned long)REG_DISPCNT,REG_MASTER_BRIGHT,(unsigned long)gbav_vblanks,varied,g->keys);
         tm_flush();
     }
     if (tm_pending() > 16384 || frame - *last >= 3600) { *last = frame; tm_flush(); }
@@ -1156,7 +1162,7 @@ static void on_frame_body(void *ctx, u32 frame)
     // (2 % of all seconds, a third of the slow ones). Now each minute, or with 16 KB.
     static u32 log_fr;
     if (frame < log_fr) log_fr = 0;
-    cn4_flush(frame, &log_fr);
+    cn5_flush(frame, &log_fr);
     net_poll();
     cothread_yield();
     r->frame_cb_ms += tm_ms() - t_cb;
@@ -1271,7 +1277,20 @@ static bool run_common(const char *path, u32 max_frames, int save_type, bool pla
     // Reserve the translator and emulated RAM first, then use the paged ROM cache.
     if (slot_enabled) whole=0;
     else whole = rom_store(&cache_pool, &cache_raw, &cache_slots, &cache_kind, whole);          // T355
-    if (gba_jita_on && isDSiMode()) { extern void jita_mem_early(void); jita_mem_early(); }   // T195
+    if (isDSiMode()) {
+        extern void jita_mem_early(void);
+        // Both execution paths call the .nwx timing and IRQ code.
+        jita_mem_early();
+        extern char __nwx_start[], __nwx_end[], __nwx_lma[];
+        size_t bytes=(uintptr_t)__nwx_end-(uintptr_t)__nwx_start;
+        bool ok=!memcmp(__nwx_start,__nwx_lma,bytes);
+        TRAPLOG("CN5_NWX","jit=%d bytes=%lu verified=%d",gba_jita_on,(unsigned long)bytes,ok);
+        if (!ok) {
+            fclose(r.f);
+            snprintf(out->reason,sizeof(out->reason),"nwx_verify_failed");
+            return false;
+        }
+    }
     r.g = gba_mem_alloc(&gba_core) ? &gba_core : NULL;
     // ROM cache: allocated first and once per session (no fragmentation).
     // DSi: as many 64 KB pages as fit (max 200 = 12.5 MB) with 1 MB of heap
@@ -1761,7 +1780,7 @@ bool gba_play(const char *path, int save_type, u32 max_frames, gba_run_result_t 
         scanKeys();
         if(keysHeld() & KEY_R)gba_jita_on=false;
         gba_xllist_off=true;
-        TRAPLOG("CN4_MODE","paged=1 jit=%d",gba_jita_on);
+        TRAPLOG("CN5_MODE","paged=1 jit=%d",gba_jita_on);
     }
     for(;;){
         snap=NULL; snap_n=0; snap_pause=false;
