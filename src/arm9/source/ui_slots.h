@@ -55,5 +55,8 @@ int ui_slots(const char *path,const u32 *dates, u8 *scratch, u32 bytes)
     while(keysHeld()&(KEY_X|KEY_A|KEY_B|KEY_TOUCH)){frame_wait();scanKeys();}
     ui_hints=1; ui_close();
     cn_scratch=NULL; ui_nonet=old_nonet;
+    // Match video_init on initial launch. Do not leave the slot menu on the sub LCD.
+    videoSetModeSub(MODE_0_2D);
+    BG_PALETTE_SUB[0]=0;
     return result;
 }

@@ -293,14 +293,14 @@ __attribute__((noinline, long_call, section(".late9x"))) static void edge_irq(vo
 {
     REG_DISPSTAT &= (u16)~0x10;
     if (!edge_at) REG_MASTER_BRIGHT = 0;
-    else if (edge_at == EDGE_BOT) REG_MASTER_BRIGHT = 0;   // CN.5: leave the LCD visible even if a scanline IRQ is late
+    else if (edge_at == EDGE_BOT) REG_MASTER_BRIGHT = (u16)((2 << 14) | 16);   // brightness down, full: black
     else { const band_t *b = &bd[ln_shown]; band_pal(b->pal[edge_at], b->m[edge_at]); }
 }
 static u32 vc_line(u32 at) { return at == EDGE_BOT ? 159 + DY : at ? DY - 1u + bd[ln_shown].line[at] : DY - 1u; }
 static void band_reset(void) { vc_at = edge_at = 0; bd[0].n = bd[1].n = 0; }
 __attribute__((noinline, long_call, section(".late9x"))) static void edge_reset(void)   // VBlank: a lost place must not shift the others
 {
-    if (vc_at) { REG_MASTER_BRIGHT = 0; vcount_bad++; }
+    if (vc_at) { REG_MASTER_BRIGHT = (u16)((2 << 14) | 16); vcount_bad++; }
     vc_at = 0; REG_DISPSTAT = (u16)((REG_DISPSTAT & 0x002F) | (DY - 1) << 8);
 }
 static void vcount_irq(void)
@@ -1205,7 +1205,7 @@ static u32 mw_line(const mw_show *s, u32 at) { return at == MW_BOT ? 159 + DY : 
 MW_ARM static void mw_do(u32 at)
 {
     if (!at) { REG_MASTER_BRIGHT = 0; return; }
-    if (at == MW_BOT) { REG_MASTER_BRIGHT = 0; return; }
+    if (at == MW_BOT) { REG_MASTER_BRIGHT = (u16)((2 << 14) | 16); return; }
     const mw_show *s = &mw_sh[ln_shown];
     mw_put(s, &gba_mw[mw_ix[ln_shown]], s->a[at], s->b[at]);
     if (s->band[at]) { const band_t *b = &bd[ln_shown]; band_pal(b->pal[s->band[at]], b->m[s->band[at]]); }

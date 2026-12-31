@@ -38,10 +38,16 @@ static void l_draw(int sel, bool two)                                     // the
     if (sel < l_n) { l_item(sel_buf, sel, true); sel_box = l_box(sel); }
     bot_rows(26, 178);
 }
+static const char settings_title[] = "设置";
 static void l_all(const char *title, const char *help, int sel)
 {
     memcpy(bot_buf, bg_bot, sizeof(bg_bot));
     text_mid(bot_buf, &ui_font_m, 128, 6, 16, title, C_TEXT);
+    if (title == settings_title) {
+        const char *version = "v" ODSI_VERSION "-CN.9.1";
+        draw_text(bot_buf, &ui_font_xs, 248 - text_w(&ui_font_xs, version),
+                  cap_y(&ui_font_xs, 6, 16), version, C_SOFT, 31);
+    }
     text_mid(bot_buf, &ui_font_xs, 128, 179, 11, help, C_SOFT);
     l_draw(sel, false); bot_rows(0, 192);
 }
@@ -357,7 +363,7 @@ __attribute__((noinline, section(".latez"))) int ui_settings(ui_setting_t *it, i
         static const char *const dk[] = { "关", "开", "夜间" };
         const char *const lb[6] = { "深色模式", "Wi-Fi", "地区", "检查更新", "崩溃报告", "SD卡测速" }, *const vl[6] = { dk[ui_dark % 3], net_ui_ssid(), clock_zones[clock_zone()].name, upd_off ? "关" : "开", rep_on == 1 ? "开" : "关", "开始" };
         for (int i = 0; i < 6; i++) { snprintf(r[n + i].label, 34, "%s", lb[i]); snprintf(r[n + i].val, 36, "%s", vl[i]); }
-        int cnt = n + 6, i = list_run("设置", "左右调整    A 打开    B 返回", r, &cnt, sel, NULL);
+        int cnt = n + 6, i = list_run(settings_title, "左右调整    A 打开    B 返回", r, &cnt, sel, NULL);
         if (i < 0) return i == -2 ? UI_POLL : UI_BACK;
         sel = i;
         i -= n;

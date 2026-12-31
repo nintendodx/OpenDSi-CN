@@ -430,12 +430,6 @@ static void draw_status(u16 *fb, u32 ga, bool browse)   // the four corners
     draw_text(fb, &ui_font_s, 256 - 8 - w, cap_y(&ui_font_s, 4, 12), sd_txt, C_SOFT, ga);
     struct { char k; const char *t; } h2[3] = { { 'A', "打开" }, { browse ? 'X' : 'Y', browse ? "收藏" : "工具" }, { 'Y', "删除" } };
     int n = ui_hints == 0 ? 0 : browse ? 3 : net_dev() ? 2 : 1, x = 250;                                  // Tools: development consoles only
-    if (!browse && ui_hints && (ui_where == 1 || fb == home_top || fb != top_buf)) {
-        const char *build = "v" ODSI_VERSION "-CN.9";
-        x -= text_w(&ui_font_xs,build);
-        draw_text(fb,&ui_font_xs,x,cap_y(&ui_font_xs,174,13),build,C_SOFT,ga);
-        x -= 10;
-    }
     for (int i = n - 1; i >= 0; i--) {                                                // right-aligned
         x -= text_w(&ui_font_s, h2[i].t);
         draw_text(fb, &ui_font_s, x, cap_y(&ui_font_s, 174, 13), h2[i].t, C_SOFT, ga);
@@ -829,6 +823,7 @@ static bool setup_needed(void);
 static void pre_begin(void);
 static int ui_setup(void);
 static bool rep_ask(void);
+static int ask(const char *, const char *const *, int, const char *, const char *);
 int ui_home(bool intro)
 {
     ui_open0 = tm_us();
@@ -877,6 +872,10 @@ int ui_home(bool intro)
     if (intro) return UI_SHOT;
 #endif
     if (!sd_started) { sd_started = true; cothread_create(sd_thread, NULL, 8192, COTHREAD_DETACHED); }
+    if (intro && !cn_table) {
+        const char *lines[] = { "Restore /OpenDSi/round.cnf", "from the CN package." };
+        if (ask("Font unavailable", lines, 2, "Continue", NULL) == -2) return UI_POLL;
+    }
     if (intro && setup_needed()) { ui_hints = 0; int r = ui_setup(); ui_hints = 1; if (r == UI_POLL) return UI_POLL; }
     if (intro && rep_ask()) return UI_POLL;
     clock_start();                     // internet clock: background, once per boot
@@ -926,15 +925,33 @@ int ui_home(bool intro)
 #define LMAX 64
 static char favs[LMAX][256], recs[3][256];
 static int nfav = -1, nrec;
+// A path occupies one complete line. Never turn an overlong line into two games.
+static int read_paths(const char *name, char rows[][256], int limit)
+{
+    FILE *f = fopen(name, "r");
+    if (!f) return 0;
+    int count = 0;
+    char line[258];
+    while (count < limit && fgets(line, sizeof(line), f)) {
+        size_t len = strcspn(line, "\r\n");
+        if (!line[len] && !feof(f)) {
+            int c;
+            do { c = fgetc(f); } while (c != EOF && c != '\n');
+            continue;
+        }
+        if (len && len < 256) {
+            line[len] = 0;
+            strcpy(rows[count++], line);
+        }
+    }
+    fclose(f);
+    return count;
+}
 static void lists_load(void)
 {
     if (nfav >= 0) return;
-    nfav = 0; nrec = 0;
-    char l[256];
-    FILE *f = fopen(FAV_FILE, "r");
-    if (f) { while (nfav < LMAX && fgets(l, sizeof(l), f)) { l[strcspn(l, "\r\n")] = 0; if (l[0]) strcpy(favs[nfav++], l); } fclose(f); }
-    f = fopen(REC_FILE, "r");
-    if (f) { while (nrec < 3 && fgets(l, sizeof(l), f)) { l[strcspn(l, "\r\n")] = 0; if (l[0]) strcpy(recs[nrec++], l); } fclose(f); }
+    nfav = read_paths(FAV_FILE, favs, LMAX);
+    nrec = read_paths(REC_FILE, recs, 3);
 }
 static void list_save(const char *fn, char (*v)[256], int n)
 {
@@ -988,7 +1005,7 @@ static void dir_read(void)
     nent = 0;
     size_t used = 0;
     DIR *d = opendir(bdir);
-    if (!d) return;
+    if (!d) { tabs_make(); return; }
     struct dirent *e;
     while ((e = readdir(d)) && nent < EMAX) {
         if (e->d_name[0] == '.') continue;
@@ -1276,6 +1293,15 @@ int ui_browse(int what, char *out, int out_n)
             tab = tab_of(cur);
         }
         star = tab == 0; cnt = star ? star_n() : nent;
+        // The loader and save paths are 256-byte buffers, including the NUL.
+        if (!star && cnt && (d & (KEY_A | KEY_X | KEY_Y | KEY_START)) &&
+            (strcmp(bdir, "/") ? strlen(bdir) : 0) + 1 + strlen(ent[cur]) >= 256) {
+            const char *lines[] = { "请缩短文件名或目录名" };
+            if (ask("路径过长", lines, 1, "返回", NULL) == -2) return UI_POLL;
+            ui_where = 2; sel_box.h = 0;
+            all = redraw_top = redraw_tabs = true; part = 0; fresh = false;
+            continue;
+        }
         if ((d & KEY_START) && cnt && (star || !ent_isdir[cur])) {
             char file[256];
             if(star)snprintf(file,sizeof file,"%s",star_path(cur));else ent_path(file,cur);
@@ -1309,7 +1335,7 @@ int ui_browse(int what, char *out, int out_n)
         if ((d & KEY_X) && cnt && (star || !ent_isdir[cur])) {
             char p[256];
             if (star) snprintf(p, sizeof(p), "%s", star_path(cur)); else ent_path(p, cur);
-            fav_toggle(p); all = redraw_top = true;
+            fav_toggle(p); all = redraw_top = true; continue;
         }
         if ((d & KEY_Y) && cnt && (star || !ent_isdir[cur])) {
             if ((tab = game_delete(cur)) < 0) return UI_POLL;

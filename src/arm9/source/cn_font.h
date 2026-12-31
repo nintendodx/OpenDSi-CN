@@ -44,10 +44,17 @@ static void cn_open(void)
     if (cn_table) return;
     cn_file=fopen("/OpenDSi/round.cnf","rb");
     if (!cn_file) return;
+    if (fseek(cn_file,0,SEEK_END)) { cn_close(); return; }
+    long size=ftell(cn_file);
+    if (size<CN_INDEX+CN_PIN*CN_SIZE || (size-CN_INDEX)%CN_SIZE ||
+        fseek(cn_file,0,SEEK_SET)) { cn_close(); return; }
     cn_table=cn_scratch ? (u16 *)cn_scratch : malloc(CN_INDEX+(CN_PIN+CN_SLOTS)*CN_SIZE);
     const size_t bytes=CN_INDEX+CN_PIN*CN_SIZE;
     if (!cn_table || fread(cn_table,1,bytes,cn_file)!=bytes) {
         cn_close(); return;
+    }
+    for (unsigned cp=0; cp<65536; ++cp) {
+        if (cn_table[cp]>=(unsigned)(size-CN_INDEX)/CN_SIZE) { cn_close(); return; }
     }
     cn_maps=(u8 *)cn_table+CN_INDEX;
     memset(cn_tag,0,sizeof(cn_tag));
