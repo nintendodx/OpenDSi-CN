@@ -1,9 +1,9 @@
 // Snapshot only after gba_run returns. Restore only on a fresh core.
 static u8 *snap;
-static u32 snap_n;
+static u32 snap_n, snap_capacity;
 static bool snap_pause, slot_enabled;
 #define RESUME_FILE "/OpenDSi/cn3-resume.tmpstate"
-extern int ui_slots(const char *path, const u32 *dates);
+extern int ui_slots(const char *path, const u32 *dates, u8 *scratch, u32 bytes);
 static bool slot_verify(const char *path)
 {
     u8 *part=snap+GBA_STATE_MAX;
@@ -76,5 +76,8 @@ static int slot_menu(const char *path)
         struct stat st;
         if(!stat(p,&st))dates[i]=st.st_mtime?st.st_mtime:1;
     }
-    return ui_slots(path,dates);
+    // Keep both the snapshot and the 4 KiB verification buffer intact.
+    const u32 offset=GBA_STATE_MAX+4096;
+    if (snap_capacity<offset) return -1;
+    return ui_slots(path,dates,snap+offset,snap_capacity-offset);
 }

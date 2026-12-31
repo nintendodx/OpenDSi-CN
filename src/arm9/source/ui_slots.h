@@ -43,12 +43,17 @@ __attribute__((noinline)) static int slot_list(const char *path,const u32 *dates
         ask(op?"读取失败":"保存失败",err,1,"返回",NULL);
     }
 }
-int ui_slots(const char *path,const u32 *dates)
+int ui_slots(const char *path,const u32 *dates, u8 *scratch, u32 bytes)
 {
+    // The game is stopped. Borrow unused ROM pages until ui_close.
+    bool old_nonet=ui_nonet;
+    ui_nonet=true;
+    cn_scratch=bytes>=CN_INDEX+(CN_PIN+CN_SLOTS)*CN_SIZE ? scratch : NULL;
     ui_video(); polled=false; ui_hints=0;
     top_home(); setBrightness(3,0);
     int result=slot_list(path,dates);
-    while(keysHeld()&(KEY_X|KEY_A|KEY_B|KEY_TOUCH)){vb_wait();scanKeys();}
+    while(keysHeld()&(KEY_X|KEY_A|KEY_B|KEY_TOUCH)){frame_wait();scanKeys();}
     ui_hints=1; ui_close();
+    cn_scratch=NULL; ui_nonet=old_nonet;
     return result;
 }

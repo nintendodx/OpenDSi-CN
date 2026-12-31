@@ -4,7 +4,7 @@
 // exceptionRegisters[]. The ARM9 BIOS saves the crash-time CPSR (our "SPSR")
 // at 0x02FFFD90 and the return address at 0x02FFFD98.
 // ARM7 exceptions: the ARM7 handler writes a record into the mailbox.
-// The watchdog (timer 2 IRQ, 4 Hz) checks the main-loop heartbeat and the
+// The watchdog (every 15 VBlanks, about 4 Hz) checks the main-loop heartbeat and the
 // ARM7 heartbeat and record.
 #include <nds.h>
 #include <nds/arm9/exceptions.h>
@@ -20,7 +20,7 @@
 #define BIOS9_SPSR   (*(volatile uint32_t *)0x02FFFD90)
 #define BIOS9_RETADR (*(volatile uint32_t *)0x02FFFD98)
 
-#define WD_TIMER       2
+
 #define WD_HZ          4
 #define WD_HANG_TICKS  (3 * WD_HZ)   // 3 s without a main-loop beat
 
@@ -455,6 +455,17 @@ void hang_report(uint32_t *saved, uint32_t sp)
     crash_auto_reboot();
 }
 
+// BlocksDS systemCounterTaskProcess owns timer 2. Keep the heartbeat
+// at about 4 Hz across menu and GBA VBlank handler changes.
+void crash_vblank(void)
+{
+    static unsigned ticks;
+    if (++ticks >= 15) {
+        ticks = 0;
+        watchdog_tick();
+    }
+}
+
 void crash_init(void)
 {
     setExceptionHandler(arm9_exception_handler); main_thr_set();
@@ -463,14 +474,15 @@ void crash_init(void)
     m->magic = ODSI_MBOX_MAGIC;
     DC_FlushRange(m, sizeof(*m));
     box_clear();
-    timerStart(WD_TIMER, ClockDivider_1024, TIMER_FREQ_1024(WD_HZ), watchdog_tick);
+    irqSet(IRQ_VBLANK, crash_vblank);
+    irqEnable(IRQ_VBLANK);
     wd_enabled = true;
 }
 
 void crash_stop(void)
 {
     wd_enabled = false;
-    timerStop(WD_TIMER);
+    irqSet(IRQ_VBLANK, NULL);
     wd7_publish(0);                     // disarm the ARM7 watchdog (boot handoff)
 }
 

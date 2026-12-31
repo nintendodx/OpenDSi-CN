@@ -25,6 +25,7 @@
 
 #include "../../gbacore/gba.h"
 #include "gba_video.h"
+#include "crash.h"
 #include "telemetry.h"
 #if defined(ARM9) && !defined(ODSI_DEV)
 int odsi_memcmp(const void *a, const void *b, size_t n);   // T109 (nwcode.c)
@@ -322,7 +323,7 @@ __attribute__((noinline, long_call, section(".late9x"), target("thumb"), optimiz
 
 void gbav_stop(void)
 {
-    irqSet(IRQ_VBLANK, NULL);                                 // VBlank stays enabled (waits use it)
+    irqSet(IRQ_VBLANK, crash_vblank);                                 // VBlank stays enabled (waits use it)
     if (vf_on) { vramSetBankF(VRAM_F_LCD); vramSetBankG(VRAM_G_LCD); vramSetBankB(VRAM_B_MAIN_SPRITE_0x06400000); vf_on = 0; }
     ln_dma_off();                                             // per-line DMA off
     vramSetBankE(VRAM_E_LCD); vramSetBankA(VRAM_A_MAIN_BG_0x06000000); vramSetBankD(VRAM_D_MAIN_BG_0x06020000);   // T172: the menu's layout
@@ -377,6 +378,7 @@ static void vblank_irq(void)
 #endif
     vblank_apply();
     ln_rearm();
+    crash_vblank();
 }
 
 static void vblank_apply(void)

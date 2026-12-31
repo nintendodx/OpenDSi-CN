@@ -14,6 +14,7 @@ extern char crash_rom[256];
 extern volatile const uint32_t *crash_stack_guard;   // 4 painted words at the DTCM stack's low end (NULL: off)
 extern volatile bool crash_stack_bad;                // the watchdog tick saw them changed   // more state for a HANG report (the GBA run sets it)  // true during known blocking calls
 
+void crash_vblank(void);
 void crash_init(void);
 void crash_stop(void);
 void crash_poll(void);          // call once per main-loop frame

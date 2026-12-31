@@ -26,6 +26,7 @@ static int cn_adv(const ui_font_t *f, unsigned cp)
 enum { CN_SIZE=256+169+121, CN_PIN=512, CN_SLOTS=256, CN_INDEX=65536*2 };
 static FILE *cn_file;
 static u16 *cn_table;
+static u8 *cn_scratch;
 static u8 *cn_maps;
 static u16 cn_tag[CN_SLOTS];
 static unsigned cn_hand;
@@ -34,7 +35,8 @@ static void cn_close(void)
 {
     if (cn_file) fclose(cn_file);
     cn_file=NULL;
-    free(cn_table); cn_table=NULL;
+    if ((void *)cn_table != cn_scratch) free(cn_table);
+    cn_table=NULL;
     cn_maps=NULL;
 }
 static void cn_open(void)
@@ -42,7 +44,7 @@ static void cn_open(void)
     if (cn_table) return;
     cn_file=fopen("/OpenDSi/round.cnf","rb");
     if (!cn_file) return;
-    cn_table=malloc(CN_INDEX+(CN_PIN+CN_SLOTS)*CN_SIZE);
+    cn_table=cn_scratch ? (u16 *)cn_scratch : malloc(CN_INDEX+(CN_PIN+CN_SLOTS)*CN_SIZE);
     const size_t bytes=CN_INDEX+CN_PIN*CN_SIZE;
     if (!cn_table || fread(cn_table,1,bytes,cn_file)!=bytes) {
         cn_close(); return;
