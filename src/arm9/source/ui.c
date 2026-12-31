@@ -431,7 +431,7 @@ static void draw_status(u16 *fb, u32 ga, bool browse)   // the four corners
     struct { char k; const char *t; } h2[3] = { { 'A', "打开" }, { browse ? 'X' : 'Y', browse ? "收藏" : "工具" }, { 'Y', "删除" } };
     int n = ui_hints == 0 ? 0 : browse ? 3 : net_dev() ? 2 : 1, x = 250;                                  // Tools: development consoles only
     if (!browse && ui_hints && (ui_where == 1 || fb == home_top || fb != top_buf)) {
-        const char *build = "v" ODSI_VERSION "-CN.5";
+        const char *build = "v" ODSI_VERSION "-CN.6";
         x -= text_w(&ui_font_xs,build);
         draw_text(fb,&ui_font_xs,x,cap_y(&ui_font_xs,174,13),build,C_SOFT,ga);
         x -= 10;

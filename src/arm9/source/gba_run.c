@@ -232,7 +232,7 @@ __attribute__((long_call, noinline, section(".late9x"), target("thumb"), optimiz
     const char *b = strrchr(path, '/');
     b = b ? b + 1 : path;
     pre_id = odsi_crc32(odsi_crc32(size, page0, 4096), b, strlen(b));
-    snprintf(nm, n, "/OpenDSi/xl/%08lx.bin", (unsigned long)pre_id);
+    snprintf(nm, n, "/OpenDSi/xl6/%08lx.bin", (unsigned long)pre_id);
 }
 static u8 pf_last[512] __attribute__((section(".twl.bss")));      // T324: page: its last place (checked each time)
 __attribute__((used, noinline, section(".twl.text"), target("arm"))) int pf_find2(run_t *r, u32 page)
@@ -650,7 +650,7 @@ static u32 script_keys(u32 frame)
     return held;
 }
 
-// T176: the list of translated blocks on the card: /OpenDSi/xl/<id>.bin, 16 bytes + 12 per block + RAM code (T180). The file gets its full size when it is
+// T176: the list of translated blocks on the card: /OpenDSi/xl6/<id>.bin, 16 bytes + 12 per block + RAM code (T180). The file gets its full size when it is
 // made (before the game starts): in play only bytes inside it change, never the folder or the FAT. xlate.c has the list itself.
 #define PRE_FN __attribute__((long_call, noinline, section(".late9x"), target("thumb"), optimize("Os")))
 typedef struct { u32 k, r0, r1; } pre_t;
@@ -747,7 +747,7 @@ __attribute__((long_call, noinline, section(".latez"), target("thumb"), optimize
         }
     } else {
         if (pre_fd >= 0) close(pre_fd);
-        mkdir("/OpenDSi/xl", 0777);
+        mkdir("/OpenDSi/xl6", 0777);
         pre_fd = open(nm, O_RDWR | O_CREAT | O_TRUNC, 0666);
         memset(gba_pre, 0, 12 * GBA_PRE_LOW);
         if (pre_fd >= 0 && (!pre_put(0, h + 3, 4) || !pre_put(16, gba_pre, 12 * GBA_PRE_LOW) || !pre_put(PRM_AT, memset(gba_prm, 0, 4 * GBA_PRM_MAX), 4 * GBA_PRM_MAX))) { close(pre_fd); pre_fd = -1; }
@@ -985,16 +985,16 @@ __attribute__((noinline, long_call, section(".twlz.text"), target("thumb"), opti
     return ms;
 }
 
-ROM_FN static void cn5_flush(u32 frame, u32 *last)
+ROM_FN static void cn6_flush(u32 frame, u32 *last)
 {
-    if (slot_enabled && (frame==1 || frame==10 || frame==60 || frame==120 || frame==300 || frame==600)) {
+    if (slot_enabled && (frame==1 || frame==60 || frame==300 || frame==900 || frame%1800==0)) {
         gba_t *g=R->g;
         unsigned varied=0;
         for(unsigned i=0;i<38400;i+=97)
             varied+=((u16*)g->vram)[i]!=((u16*)g->vram)[0];
-        TRAPLOG("CN5_FRAME","n=%lu jit=%d pc=%08lx gba=%04x ds=%08lx bright=%04x vbl=%lu varied=%u keys=%03x",
+        TRAPLOG("CN6_FRAME","n=%lu jit=%d pc=%08lx gba=%04x ds=%08lx bright=%04x vbl=%lu varied=%u keys=%03x active=%d pre=%lu",
             (unsigned long)frame,gba_jita_on,(unsigned long)g->r[15],IO16(g,0),
-            (unsigned long)REG_DISPCNT,REG_MASTER_BRIGHT,(unsigned long)gbav_vblanks,varied,g->keys);
+            (unsigned long)REG_DISPCNT,REG_MASTER_BRIGHT,(unsigned long)gbav_vblanks,varied,g->keys,g->jit_arm!=NULL,(unsigned long)(gba_pre?gba_pre_n:0));
         tm_flush();
     }
     if (tm_pending() > 16384 || frame - *last >= 3600) { *last = frame; tm_flush(); }
@@ -1162,7 +1162,7 @@ static void on_frame_body(void *ctx, u32 frame)
     // (2 % of all seconds, a third of the slow ones). Now each minute, or with 16 KB.
     static u32 log_fr;
     if (frame < log_fr) log_fr = 0;
-    cn5_flush(frame, &log_fr);
+    cn6_flush(frame, &log_fr);
     net_poll();
     cothread_yield();
     r->frame_cb_ms += tm_ms() - t_cb;
@@ -1284,7 +1284,7 @@ static bool run_common(const char *path, u32 max_frames, int save_type, bool pla
         extern char __nwx_start[], __nwx_end[], __nwx_lma[];
         size_t bytes=(uintptr_t)__nwx_end-(uintptr_t)__nwx_start;
         bool ok=!memcmp(__nwx_start,__nwx_lma,bytes);
-        TRAPLOG("CN5_NWX","jit=%d bytes=%lu verified=%d",gba_jita_on,(unsigned long)bytes,ok);
+        TRAPLOG("CN6_NWX","jit=%d bytes=%lu verified=%d",gba_jita_on,(unsigned long)bytes,ok);
         if (!ok) {
             fclose(r.f);
             snprintf(out->reason,sizeof(out->reason),"nwx_verify_failed");
@@ -1777,10 +1777,10 @@ bool gba_play(const char *path, int save_type, u32 max_frames, gba_run_result_t 
     bool saved_jit=gba_jita_on, saved_list=gba_xllist_off;
     slot_enabled=!gba_no_save && max_frames==0xffffffffu && isDSiMode() && !gba_state_file[0];
     if (slot_enabled) {
-        scanKeys();
-        if(keysHeld() & KEY_R)gba_jita_on=false;
-        gba_xllist_off=true;
-        TRAPLOG("CN5_MODE","paged=1 jit=%d",gba_jita_on);
+        // Normal play always requests the translator. R is a game button.
+        gba_jita_on=true;
+        gba_xllist_off=false;
+        TRAPLOG("CN6_MODE","paged=1 jit=%d",gba_jita_on);
     }
     for(;;){
         snap=NULL; snap_n=0; snap_pause=false;
