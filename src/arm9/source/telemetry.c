@@ -19,8 +19,8 @@ static uint64_t ticks_hi;
 
 static uint64_t tm_ticks(void)
 {
-    uint32_t lo = cpuGetTiming();
     int old = enterCriticalSection();
+    uint32_t lo = cpuGetTiming();
     if (lo < last_lo)
         ticks_hi += 0x100000000ull;
     last_lo = lo;

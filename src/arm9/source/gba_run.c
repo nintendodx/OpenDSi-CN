@@ -985,6 +985,14 @@ __attribute__((noinline, long_call, section(".twlz.text"), target("thumb"), opti
     return ms;
 }
 
+ROM_FN static void cn4_flush(u32 frame, u32 *last)
+{
+    if (slot_enabled && (frame==1 || frame==60 || frame==300)) {
+        TRAPLOG("CN4_FRAME","n=%lu jit=%d",(unsigned long)frame,gba_jita_on);
+        tm_flush();
+    }
+    if (tm_pending() > 16384 || frame - *last >= 3600) { *last = frame; tm_flush(); }
+}
 static void on_frame_body(void *ctx, u32 frame);
 static void on_frame_aux(void *a) { cb_args_t *c = a; on_frame_body(c->ctx, c->arg); }
 GBA_NWS(on_frame) static void on_frame(void *ctx, u32 frame)
@@ -1148,7 +1156,7 @@ static void on_frame_body(void *ctx, u32 frame)
     // (2 % of all seconds, a third of the slow ones). Now each minute, or with 16 KB.
     static u32 log_fr;
     if (frame < log_fr) log_fr = 0;
-    if (tm_pending() > 16384 || frame - log_fr >= 3600) { log_fr = frame; tm_flush(); }
+    cn4_flush(frame, &log_fr);
     net_poll();
     cothread_yield();
     r->frame_cb_ms += tm_ms() - t_cb;
@@ -1260,7 +1268,9 @@ static bool run_common(const char *path, u32 max_frames, int save_type, bool pla
     static int cache_slots, cache_kind = -1;
     int whole = gba_jita_on && !gba_romslots && isDSiMode() && size <= 8u << 20;
     { extern void gba_ps_reset(void) __attribute__((long_call)); gba_ps_reset(); }
-    whole = rom_store(&cache_pool, &cache_raw, &cache_slots, &cache_kind, whole);          // T355
+    // Reserve the translator and emulated RAM first, then use the paged ROM cache.
+    if (slot_enabled) whole=0;
+    else whole = rom_store(&cache_pool, &cache_raw, &cache_slots, &cache_kind, whole);          // T355
     if (gba_jita_on && isDSiMode()) { extern void jita_mem_early(void); jita_mem_early(); }   // T195
     r.g = gba_mem_alloc(&gba_core) ? &gba_core : NULL;
     // ROM cache: allocated first and once per session (no fragmentation).
@@ -1745,7 +1755,14 @@ bool gba_run_probe(const char *path, u32 max_frames, int save_type, gba_run_resu
 
 bool gba_play(const char *path, int save_type, u32 max_frames, gba_run_result_t *out)
 {
+    bool saved_jit=gba_jita_on, saved_list=gba_xllist_off;
     slot_enabled=!gba_no_save && max_frames==0xffffffffu && isDSiMode() && !gba_state_file[0];
+    if (slot_enabled) {
+        scanKeys();
+        if(keysHeld() & KEY_R)gba_jita_on=false;
+        gba_xllist_off=true;
+        TRAPLOG("CN4_MODE","paged=1 jit=%d",gba_jita_on);
+    }
     for(;;){
         snap=NULL; snap_n=0; snap_pause=false;
         run_common(path,max_frames,save_type,true,out);
@@ -1754,6 +1771,7 @@ bool gba_play(const char *path, int save_type, u32 max_frames, gba_run_result_t 
         if(slot_menu(path)<0 || !gba_state_file[0])break;
     }
     if(slot_enabled)gba_state_file[0]=0;
+    gba_jita_on=saved_jit; gba_xllist_off=saved_list;
     slot_enabled=snap_pause=false; snap=NULL; snap_n=0;
     return out->stop == STOP_FRAMES && strcmp(out->reason, "save_write_failed");   // exit by the player, no fault, save written
 }
