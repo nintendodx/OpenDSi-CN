@@ -853,11 +853,12 @@ static void play_frame(run_t *r, u32 frame)
         if (r->rom_bytes) rom_ahead(r, r->rom_bytes);   // T151
         if (gba_pre) pre_idle(r, frame);                // T176
         // T195: a VBlank between the test and the start of the wait was lost: the wait went on to the next one, a whole frame
-        // (DSi log: waits that start at line 191). With interrupts off for the test; cothread_yield_irq turns them on when it waits.
+        // BlocksDS switches CPSR per thread. REG_IME is global, so clearing it
+        // across a yield can strand the idle thread with VBlank pending forever.
         while (gbav_vblanks == r->last_vbl) {
-            REG_IME = 0;
+            u32 cpsr = cpsrCriticalSectionStart();
             if (gbav_vblanks == r->last_vbl) cothread_yield_irq(IRQ_VBLANK);
-            REG_IME = 1;
+            cpsrCriticalSectionEnd(cpsr);
         }
     }
     r->last_vbl = gbav_vblanks;
@@ -985,14 +986,14 @@ __attribute__((noinline, long_call, section(".twlz.text"), target("thumb"), opti
     return ms;
 }
 
-ROM_FN static void cn7_flush(u32 frame, u32 *last)
+ROM_FN static void cn8_flush(u32 frame, u32 *last)
 {
     if (slot_enabled && (frame==1 || frame==60 || frame==300 || frame==900 || frame%1800==0)) {
         gba_t *g=R->g;
         unsigned varied=0;
         for(unsigned i=0;i<38400;i+=97)
             varied+=((u16*)g->vram)[i]!=((u16*)g->vram)[0];
-        TRAPLOG("CN7_FRAME","n=%lu jit=%d pc=%08lx gba=%04x ds=%08lx bright=%04x vbl=%lu varied=%u keys=%03x active=%d pre=%lu",
+        TRAPLOG("CN8_FRAME","n=%lu jit=%d pc=%08lx gba=%04x ds=%08lx bright=%04x vbl=%lu varied=%u keys=%03x active=%d pre=%lu",
             (unsigned long)frame,gba_jita_on,(unsigned long)g->r[15],IO16(g,0),
             (unsigned long)REG_DISPCNT,REG_MASTER_BRIGHT,(unsigned long)gbav_vblanks,varied,g->keys,g->jit_arm!=NULL,(unsigned long)(gba_pre?gba_pre_n:0));
         tm_flush();
@@ -1162,7 +1163,7 @@ static void on_frame_body(void *ctx, u32 frame)
     // (2 % of all seconds, a third of the slow ones). Now each minute, or with 16 KB.
     static u32 log_fr;
     if (frame < log_fr) log_fr = 0;
-    cn7_flush(frame, &log_fr);
+    cn8_flush(frame, &log_fr);
     net_poll();
     cothread_yield();
     r->frame_cb_ms += tm_ms() - t_cb;
@@ -1284,7 +1285,7 @@ static bool run_common(const char *path, u32 max_frames, int save_type, bool pla
         extern char __nwx_start[], __nwx_end[], __nwx_lma[];
         size_t bytes=(uintptr_t)__nwx_end-(uintptr_t)__nwx_start;
         bool ok=!memcmp(__nwx_start,__nwx_lma,bytes);
-        TRAPLOG("CN7_NWX","jit=%d bytes=%lu verified=%d",gba_jita_on,(unsigned long)bytes,ok);
+        TRAPLOG("CN8_NWX","jit=%d bytes=%lu verified=%d",gba_jita_on,(unsigned long)bytes,ok);
         if (!ok) {
             fclose(r.f);
             snprintf(out->reason,sizeof(out->reason),"nwx_verify_failed");
@@ -1780,7 +1781,7 @@ bool gba_play(const char *path, int save_type, u32 max_frames, gba_run_result_t 
         // Normal play always requests the translator. R is a game button.
         gba_jita_on=true;
         gba_xllist_off=false;
-        TRAPLOG("CN7_MODE","paged=1 jit=%d",gba_jita_on);
+        TRAPLOG("CN8_MODE","paged=1 jit=%d",gba_jita_on);
     }
     for(;;){
         snap=NULL; snap_n=0; snap_pause=false;
