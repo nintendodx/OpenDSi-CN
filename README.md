@@ -2,13 +2,14 @@
 
 面向神游 iQue DSi 和 Nintendo DSi 的 [OpenDSi 0.5.8](https://github.com/HorrorPills/OpenDSi/tree/0.5.8) 简体中文版。
 
-**特别感谢原作者 [HorrorPills](https://github.com/HorrorPills/OpenDSi) 开发并开源 OpenDSi。** 从双屏界面到游戏启动，绝大多数工作都由原作者和上游贡献者完成。我只是在原版基础上用 Codex 做了部分中文化和功能调整。
-
 <p align="center">
-  <img src="cn/cn-cheat.png" width="61%" alt="模拟器预览，NDS 金手指列表和选项">
-  <img src="cn/slots.png" width="30%" alt="模拟器预览，GBA 暂停菜单和即时存档位">
+  <img src="cn/home.png" width="32%" alt="中文版首页">
+  <img src="cn/games.png" width="32%" alt="NDS 游戏列表中的中日文文件名">
+  <img src="cn/settings.png" width="32%" alt="中文版设置页和 CN.9.1 版本号">
 </p>
-<p align="center">模拟器截图 · 左侧为 NDS 金手指菜单，右侧为 GBA 即时存档菜单</p>
+<p align="center">CN.9.1 模拟器截图（从左到右） 首页 · 游戏列表 · 设置</p>
+
+**特别感谢原作者 [HorrorPills](https://github.com/HorrorPills/OpenDSi) 开发并开源 OpenDSi。** 从双屏界面到游戏启动，绝大多数工作都由原作者和上游贡献者完成。我只是在原版基础上用 Codex 做了部分中文化和功能调整。
 
 ## 中文版主要功能
 
@@ -20,6 +21,12 @@
 > **CN.9.1 仍是测试版，测试不充分。** 目前只在模拟器中验证了部分操作，尚未完成真机游戏验证。试用前请备份原启动程序和游戏存档。
 
 **[下载 CN.9.1 测试版（ZIP）](https://github.com/nintendodx/OpenDSi-CN/releases/download/v0.5.8-cn.9.1-beta/OpenDSi-CN-v0.5.8-cn.9.1-beta.zip)** · [发布说明](https://github.com/nintendodx/OpenDSi-CN/releases/tag/v0.5.8-cn.9.1-beta) · [反馈问题](https://github.com/nintendodx/OpenDSi-CN/issues)
+
+<p align="center">
+  <img src="cn/cn-cheat.png" width="61%" alt="模拟器预览，NDS 金手指列表和选项">
+  <img src="cn/slots.png" width="30%" alt="模拟器预览，GBA 暂停菜单和即时存档位">
+</p>
+<p align="center">模拟器截图 · 左侧为 NDS 金手指菜单，右侧为 GBA 即时存档菜单</p>
 
 ## 安装与升级
 
