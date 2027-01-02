@@ -352,6 +352,15 @@ static void watchdog_tick(void)
         { wd7_publish(ODSI_WD7_MAGIC); box_tick(); }   // the beat value stops changing when the main loop stops
 
     static uint32_t wd_pause_ticks;
+    static uint32_t sleep_beat;
+    DC_InvalidateRange((void *)ODSI_SLEEP_BEAT,32);
+    uint32_t sample=*ODSI_SLEEP_BEAT;
+    if (sample!=sleep_beat && !wd_reported_hang) {
+        sleep_beat=sample;
+        wd_last_beat=crash_main_beat;
+        wd_pause_ticks=wd_same_count=wd_arm7_same=0;
+        return;
+    }
     if (crash_wd_pause && crash_main_beat == wd_last_beat && ++wd_pause_ticks < 30 * WD_HZ) {
         wd_same_count = 0;      // a known blocking call: allowed for up to 30 s
     } else if (crash_main_beat == wd_last_beat) {

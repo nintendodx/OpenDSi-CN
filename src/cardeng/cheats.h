@@ -2,17 +2,18 @@
 #pragma once
 #define AR_MAX 1024u
 typedef struct { uint32_t count, words[AR_MAX]; } ar_program;
-#ifdef AR_RUNTIME
 static inline int ar_area(uint32_t addr, unsigned bytes)
 {
     return addr>=0x02000000u && addr<=0x02400000u-bytes && !(addr&(bytes-1));
 }
-__attribute__((noinline,optimize("Os"))) static void ar_tick(const ar_program *p)
+#ifdef AR_RUNTIME
+// A bad dynamic address ends this item only. All items share the frame budget.
+__attribute__((noinline,optimize("Os"))) static void ar_item(const uint32_t *words,unsigned n,unsigned *budget)
 {
     uint32_t off=0,data=0,loop=0,left=0,skip=0;
-    unsigned budget=1024;
-    for (unsigned i=0;i+1<p->count && budget--;i+=2) {
-        uint32_t a=p->words[i],v=p->words[i+1], op=a>>28,sub=a>>24;
+    for (unsigned i=0;i+1<n && *budget;i+=2) {
+        --*budget;
+        uint32_t a=words[i],v=words[i+1], op=a>>28,sub=a>>24;
         uint32_t base=a&0xfffffff,addr=base+off;
         if (sub==0xd2 || sub==0xd1) {
             if (left) { --left; i=loop; continue; }
@@ -56,6 +57,18 @@ __attribute__((noinline,optimize("Os"))) static void ar_tick(const ar_program *p
                 off+=4u>>k;
             }
         }
+    }
+}
+__attribute__((noinline,optimize("Os"))) static void ar_tick(const ar_program *p)
+{
+    unsigned budget=1024;
+    if (p->count>AR_MAX) return;
+    for (unsigned i=0;i+1<p->count && budget;) {
+        unsigned n=p->words[i+1];
+        if (p->words[i]!=0xd2000000 || !n || (n&1) || n>p->count-i-2) return;
+        --budget;
+        ar_item(p->words+i+2,n,&budget);
+        i+=n+2;
     }
 }
 #endif

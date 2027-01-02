@@ -39,26 +39,46 @@ static void cn_close(void)
     cn_table=NULL;
     cn_maps=NULL;
 }
-static void cn_open(void)
+#include "cn_fallback.h"
+static int cn_try(void)
 {
-    if (cn_table) return;
-    cn_file=fopen("/OpenDSi/round.cnf","rb");
-    if (!cn_file) return;
-    if (fseek(cn_file,0,SEEK_END)) { cn_close(); return; }
-    long size=ftell(cn_file);
-    if (size<CN_INDEX+CN_PIN*CN_SIZE || (size-CN_INDEX)%CN_SIZE ||
-        fseek(cn_file,0,SEEK_SET)) { cn_close(); return; }
+    struct stat st;
+    const char *path="/OpenDSi/round.cnf";
+    if (stat(path,&st)) return 1;
+    long size=st.st_size;
+    if (size<CN_INDEX+CN_PIN*CN_SIZE || (size-CN_INDEX)%CN_SIZE) return 2;
+    cn_file=fopen(path,"rb");
+    if (!cn_file) return 3;
     cn_table=cn_scratch ? (u16 *)cn_scratch : malloc(CN_INDEX+(CN_PIN+CN_SLOTS)*CN_SIZE);
+    if (!cn_table) { cn_close(); return 4; }
     const size_t bytes=CN_INDEX+CN_PIN*CN_SIZE;
-    if (!cn_table || fread(cn_table,1,bytes,cn_file)!=bytes) {
-        cn_close(); return;
+    for (size_t pos=0; pos<bytes;) {
+        size_t len=bytes-pos>16384 ? 16384 : bytes-pos;
+        if (fread((u8 *)cn_table+pos,1,len,cn_file)!=len) { cn_close(); return 5; }
+        pos+=len;
+        crash_main_beat++;
     }
     for (unsigned cp=0; cp<65536; ++cp) {
-        if (cn_table[cp]>=(unsigned)(size-CN_INDEX)/CN_SIZE) { cn_close(); return; }
+        if (cn_table[cp]>=(unsigned)(size-CN_INDEX)/CN_SIZE) { cn_close(); return 6; }
     }
     cn_maps=(u8 *)cn_table+CN_INDEX;
     memset(cn_tag,0,sizeof(cn_tag));
     cn_hand=0;
+    return 0;
+}
+void ui_font_prepare(void)
+{
+    if (cn_table) return;
+    int first=cn_try(), result=first;
+    for (int i=0; result && i<2; ++i) {
+        swiWaitForVBlank();
+        result=cn_try();
+    }
+    BOOTLOG("CN_FONT","first=%d result=%d",first,result);
+}
+static void cn_open(void)
+{
+    if (!cn_table && (cn_scratch || !net_joining())) cn_try();
 }
 static const u8 *cn_record(unsigned index)
 {
@@ -68,18 +88,35 @@ static const u8 *cn_record(unsigned index)
     unsigned slot=cn_hand++ % CN_SLOTS;
     u8 *dst=cn_maps+(CN_PIN+slot)*CN_SIZE;
     cn_tag[slot]=0;
-    if (fseek(cn_file,CN_INDEX+index*CN_SIZE,SEEK_SET) ||
-        fread(dst,1,CN_SIZE,cn_file)!=CN_SIZE) return cn_maps;
+    for (int i=0; i<2; ++i) {
+        clearerr(cn_file);
+        if (!fseek(cn_file,CN_INDEX+index*CN_SIZE,SEEK_SET) &&
+            fread(dst,1,CN_SIZE,cn_file)==CN_SIZE) break;
+        if (i) return NULL;
+    }
     cn_tag[slot]=(u16)index;
     return dst;
 }
 static void cn_draw(u16 *fb,unsigned cp,int x,int y,int n,u16 col,u32 ga)
 {
-    if (!cn_table) {
-        const ui_glyph_t *g=&ui_font_s.g['?'-32];
-        mask(fb,ui_font_s.d+g->off,x,y,g->w,g->h,col,ga);
+    const u8 *rec=cn_table ? cn_record(cn_table[cp]) : NULL;
+    if (rec) {
+        mask(fb,rec+(n==16?0:n==13?256:425),x,y,n,n,col,ga);
         return;
     }
-    const u8 *a=cn_record(cn_table[cp])+(n==16?0:n==13?256:425);
-    mask(fb,a,x,y,n,n,col,ga);
+    unsigned lo=0, hi=sizeof(cn_builtin)/sizeof(cn_builtin[0]);
+    while (lo<hi) {
+        unsigned mid=(lo+hi)/2;
+        if (cn_builtin[mid].cp<cp) lo=mid+1;
+        else if (cn_builtin[mid].cp>cp) hi=mid;
+        else {
+            u8 alpha[169];
+            for (unsigned i=0;i<169;i++)
+                alpha[i]=(cn_builtin[mid].bits[i/8] & (1u<<(i%8))) ? 31 : 0;
+            mask(fb,alpha,x+(n-13)/2,y+(n-13)/2,13,13,col,ga);
+            return;
+        }
+    }
+    const ui_glyph_t *g=&ui_font_s.g['?'-32];
+    mask(fb,ui_font_s.d+g->off,x,y,g->w,g->h,col,ga);
 }

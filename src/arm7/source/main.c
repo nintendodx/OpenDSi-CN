@@ -88,7 +88,29 @@ static void vblank_handler(void)
     d->vbl = 1;
     d->vbl_n++;
     d->ime_ie = (REG_IME ? 0x80000000u : 0) | (REG_IE & 0x7FFFFFFFu);
-    inputGetAndSend();
+    // Publish before libnds may enter sleep. Allow two seconds for wake-up.
+    static unsigned wake_frames;
+    bool closed=(*(volatile uint16_t *)0x04000136 & 0x80)!=0;
+    *ODSI_LID_STATE=closed;
+    if (closed) wake_frames=121;
+    bool sleeping=wake_frames!=0;
+    if (sleeping) { --wake_frames; ++*ODSI_SLEEP_BEAT; }
+    // Hold automatic sleep until ARM9 reaches a GBA frame boundary.
+    // Leave FIFO, SD and watchdog servicing live during the handshake.
+    static unsigned held_frames;
+    static int saved_volume=-1;
+    uint32_t gate=*ODSI_GBA_GATE;
+    if (closed && (gate==GBA_RUNNING || gate==GBA_READY)) {
+        if (saved_volume<0) saved_volume=REG_SOUNDCNT & 0x7f;
+        REG_SOUNDCNT &= ~0x7f;
+    } else if (saved_volume>=0) {
+        REG_SOUNDCNT=(REG_SOUNDCNT & ~0x7f) | saved_volume;
+        saved_volume=-1;
+    }
+    if (!closed || gate!=GBA_RUNNING) held_frames=0;
+    if (closed && gate==GBA_RUNNING && (held_frames<120 || d->sd_in!=d->sd_out)) {
+        if (held_frames<120) ++held_frames;
+    } else inputGetAndSend();
     d->vbl = 2;
     // DSWiFi needs this each frame: it moves data between ARM7 and ARM9.
     // Without it a scan reports 0 networks (found by bisect, 2026-11-25).
@@ -104,7 +126,7 @@ static void vblank_handler(void)
     static uint32_t wd_last, wd_frames;
     odsi_wd7_t *w = ODSI_WD7;
     if (w->armed == ODSI_WD7_MAGIC && w->pad[0] == ODSI_WD7_DEAD && wd_frames < ODSI_WD7_S * 60) wd_frames = ODSI_WD7_S * 60;   // T209: no wait
-    else if (w->armed != ODSI_WD7_MAGIC || w->arm9_beat != wd_last) {
+    else if (w->armed != ODSI_WD7_MAGIC || w->arm9_beat != wd_last || (sleeping && w->pad[0] != ODSI_WD7_DEAD && !m->wd7_fired)) {
         wd_last = w->arm9_beat;
         wd_frames = 0;
     } else if (++wd_frames == ODSI_WD7_S * 60) {

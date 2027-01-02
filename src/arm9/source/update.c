@@ -29,7 +29,7 @@
 #define PART ODSI_DIR "/update.part"
 #define OLD  ODSI_DIR "/old.nds"
 #define WB   32768u
-bool upd_off; int ui_dark;     // settings (here: the picture data of the GBA keeps its place)
+bool upd_off;
 volatile int upd_state; char upd_ver[16]; volatile uint32_t upd_got, upd_size; int upd_err;
 static const char *self; static volatile bool run, stop; static int fd; static u8 *wb; static u32 wn; static const uint32_t *api_size;
 

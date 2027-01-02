@@ -45,6 +45,8 @@ typedef struct {
     char ver[16];
 } cardbox_t;
 #define BOX ((cardbox_t *)CARD_BOX)
+// free7[12..17]: lid signature, closes, opens, last close/open VBlank, fallback count.
+#define BOX_LID 0x3344494cu
 #define BOX_MAGIC 0x31584F42u
 #define BOX_WHITE 0x32584F42u              // mark9: blank screens (the game goes on)
 enum { BOX_ARM7 = 1, BOX_ARM9 = 2, BOX_STILL = 3, BOX_CARD = 4, BOX_BLANK = 5 };                    // crash of the ARM7 program, of the ARM9 program; the ARM9 takes no picture interrupts any more; the same card request for 10 s; both screens blank for 20 s

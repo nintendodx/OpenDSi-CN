@@ -8,6 +8,7 @@ enum { UI_NDS = 0, UI_GBA = 1, UI_SD = 2, UI_SETTINGS = 3, UI_TOOLS = 4, UI_POLL
 extern bool (*ui_poll_hook)(void);
 
 // Home (intro: the boot animation and jingle first). Returns UI_NDS / GBA / SD / SETTINGS / UPLOAD / TOOLS / POLL.
+void ui_font_prepare(void);
 int ui_home(bool intro);
 // Browser for UI_NDS / UI_GBA / UI_SD. UI_RUN: out holds the path. Also UI_BACK, UI_SETTINGS, UI_POLL.
 int ui_browse(int what, char *out, int out_n);

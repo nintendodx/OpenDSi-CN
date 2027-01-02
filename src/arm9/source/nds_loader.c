@@ -396,6 +396,7 @@ static bool card_extents(FILE *f, uint32_t bytes, cardext_t *x, uint32_t max, ui
         if (n && x[n - 1].disk + x[n - 1].n == d) x[n - 1].n += k;
         else { if (n == max) return false; x[n] = (cardext_t){ sec, d, k }; n++; }
         sec += k;
+        if (sec==total) break;
         if (!sd_sector(fat_start + (fat_16 ? c / 256 : c / 128))) return false;
         c = fat_16 ? rd16(fat_buf + (c % 256) * 2) : rd32(fat_buf + (c % 128) * 4) & 0x0FFFFFFFu;
     }
@@ -463,9 +464,15 @@ __attribute__((noinline, long_call, section(".latez"))) static bool card_save(co
     int stem = dot && (!sl || dot > sl) ? (int)(dot - path) : (int)strlen(path);
     snprintf(sp, sizeof sp, "%.*s.sav", stem, path);
     tm_fs_busy = true;
+    uint32_t save_start=tm_ms();
     save_adopt(sp);
     FILE *f = fopen(sp, "rb"); uint32_t n = 0; bool made = false;
-    if (f) { fseek(f, 0, SEEK_END); n = (uint32_t)ftell(f); if (!n) { fclose(f); f = NULL; } }
+    if (f) {
+        struct stat meta;
+        if (fstat(fileno(f),&meta)) { fclose(f); tm_fs_busy=false; fail(r,"card","save_size"); return false; }
+        n=meta.st_size;
+        if (!n) { fclose(f); f=NULL; }
+    }
     bool big = n > 0x80000 || ((!n || n == 0x80000) && chip_1mb());
     uint32_t room = big ? 0x100000 : 0x80000; uint8_t *s = (uint8_t *)(big ? CARD_SAVE_1M : CARD_SAVE);
     memset(s, 0xFF, room);
@@ -483,7 +490,7 @@ __attribute__((noinline, long_call, section(".latez"))) static bool card_save(co
     if (f) fclose(f);
     tm_fs_busy = false;
     SH->sav_sectors = n / 512;
-    BOOTLOG("NDS_SAVE", "ok=%d new=%d bytes=%lu pieces=%lu", ok, made, (unsigned long)n, (unsigned long)SH->sav_exts);
+    BOOTLOG("NDS_SAVE", "ok=%d new=%d bytes=%lu pieces=%lu ms=%lu", ok, made, (unsigned long)n, (unsigned long)SH->sav_exts,(unsigned long)(tm_ms()-save_start));
     if (!ok) fail(r, "card", "save_file_not_ready");
     return ok;
 }
@@ -549,7 +556,16 @@ __attribute__((noinline, section(".twl.text"))) void nds_box_read(void)
 {
     static cardbox_t b; static char p[512]; FILE *f = fopen(BOX_FILE, "rb+");
     if (!f) return;
-    if (fread(&b, 1, 512, f) == 512 && fread(p, 1, 512, f) == 512 && b.magic == BOX_MAGIC && b.state == 2) {
+    bool valid=fread(&b,1,512,f)==512 && fread(p,1,512,f)==512 && b.magic==BOX_MAGIC;
+    if (valid && b.free7[12]==BOX_LID) {
+        p[255]=0;
+        BOOTLOG("NDS_LID","closed=%lu opened=%lu close_vbl=%lu open_vbl=%lu fallback=%lu path=%s",
+            (unsigned long)b.free7[13],(unsigned long)b.free7[14],(unsigned long)b.free7[15],
+            (unsigned long)b.free7[16],(unsigned long)b.free7[17],p);
+        b.free7[12]=0;
+        if (b.state!=2 && !fseek(f,0,SEEK_SET)) fwrite(&b,1,512,f);
+    }
+    if (valid && b.state==2) {
         b.ver[15] = 0; p[255] = 0; b.state = 0;
         unsigned long s = b.vbl7 / 60; const uint32_t *q = b.bios, *r = (const uint32_t *)b.r; bool regs = b.kind == BOX_ARM9;
         CRASHLOG("CONTEXT", "build=- ver=%s rom=%s", b.ver, p);
@@ -641,8 +657,9 @@ static bool nds_boot_run(const char *path, bool dry_run, nds_result_t *r)
 
     FILE *f = fopen(path, "rb");
     if (!f) { fail(r, "open", "file_open_failed"); return false; }
-    fseek(f, 0, SEEK_END);
-    uint32_t fsize = ftell(f);
+    struct stat meta;
+    if (fstat(fileno(f), &meta) || meta.st_size<=0) { fclose(f); fail(r,"open","rom_size"); return false; }
+    uint32_t fsize=meta.st_size;
 
     uint32_t slo, shi;
     stage_window(&slo, &shi);
@@ -674,6 +691,15 @@ static bool nds_boot_run(const char *path, bool dry_run, nds_result_t *r)
             (unsigned long)h.arm7_entry, (unsigned long)h.arm7_ram, (unsigned long)h.arm7_size,
             h.header_crc, h.header_crc_calc, h.logo_crc, (unsigned long)fsize);
 
+    // Known AJQJ image with stale CRC. Match the complete header and
+    // file length. Only the staged copy changes, never the ROM or cheat ID.
+    if (card && fsize == 0x02000000 && h.header_crc == 0xFAA1 &&
+        h.header_crc_calc == 0x854C && odsi_crc32(0, hdr, 512) == 0x9B1BCDA2u) {
+        hdr[0x15E] = (uint8_t)h.header_crc_calc;
+        hdr[0x15F] = h.header_crc_calc >> 8;
+        h.header_crc = h.header_crc_calc;
+        BOOTLOG("NDS_HEADER_FIX", "staged_crc=%04x", h.header_crc);
+    }
     if (h.header_crc != h.header_crc_calc) {
         fclose(f); fail(r, "header", "header_crc_mismatch"); return false;
     }

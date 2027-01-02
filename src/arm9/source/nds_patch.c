@@ -666,6 +666,22 @@ COLD_ARM static bool unlz(const uint8_t *s, const uint8_t *stop, uint8_t *d)    
     }
     return true;
 }
+// Some translations contain expanded code with a stale packed end.
+// Require a complete contiguous SDK autoload payload and table at EOF.
+COLD_ARM static bool expanded9(uint8_t *b, uint32_t len, uint32_t ram, const uint32_t *m)
+{
+    if (m[1] - ram != len || m[0] < ram || m[0] >= m[1] ||
+        m[2] <= m[5] || m[2] >= m[0] || m[3] != m[2] || m[4] < m[3] ||
+        ((m[0] | m[1] | m[2]) & 3) || (m[1] - m[0]) % 12) return false;
+    uint32_t left = m[0] - m[2];
+    for (uint32_t o = m[0] - ram; o < len; o += 12) {
+        uint32_t dst = A9W(o), size = A9W(o+4), zero = A9W(o+8);
+        if (size > left || (size & 3) || dst < 0x01000000 || dst >= 0x03000000 ||
+            size > 0x03000000 - dst || zero > 0x03000000 - dst - size) return false;
+        left -= size;
+    }
+    return !left;
+}
 bool nds_unpack9(uint8_t *b, uint32_t *len, uint32_t room, uint32_t ram)
 {
     uint32_t *m = nds_modparams(b, *len & ~3u);
@@ -673,7 +689,12 @@ bool nds_unpack9(uint8_t *b, uint32_t *len, uint32_t room, uint32_t ram)
     uint32_t end = m[5] - ram;
     if (m[5] <= ram || end > *len || end < 8) return false;
     uint32_t foot = A9W((end - 8) & ~3u), inc = A9W((end - 4) & ~3u), hl = foot >> 24, cl = foot & 0xFFFFFFu;
-    if (hl < 8 || cl > end || cl < hl || end + inc > room) return false;
+    if (hl < 8 || cl > end || cl < hl) {
+        if (!expanded9(b, *len, ram, m)) return false;
+        m[5] = 0;
+        return true;
+    }
+    if (end > room || inc > room - end) return false;
     if (!unlz(b + end - hl, b + end - cl, b + end + inc)) return false;
     m[5] = 0;                                                                // the game's start code: nothing to unpack
     if (end + inc > *len) *len = end + inc;

@@ -31,7 +31,7 @@ SDIMAGE		?= image.bin
 # -----------------
 
 # List of folders to combine into the root of NitroFS:
-NITROFSDIR	?= updater/fs
+NITROFSDIR	?= # CN builds omit the upstream updater
 
 # Tools
 # -----

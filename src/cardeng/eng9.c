@@ -255,7 +255,13 @@ __attribute__((used)) uint32_t pend9(void)                                      
     R32(0x04000214) = ND_IRQ;
     if (due && pend_rom && want(pend_rom)) { uint32_t rom = pend_rom; pend_rom = 0; if (on_card(pend_d)) to_dma(pend_d, rom, 512); }     // (T364: the game can have stopped the read)
     if (due && !pend_rom && R32(0x04000210) & 0x80000) { due = 0; r = enter9; }
-    else { if (due) nd_arm(ND_LOOK); r = (R32(0x04000210) & R32(0x04000214)) != 0; }       // the game holds the interrupt off: later
+    else {
+        if (due) nd_arm(ND_LOOK);
+        // DMA may already be pending again. Never dispatch this private
+        // interrupt through the game's IRQ table: slot 28 may be null.
+        uint32_t pending = R32(0x04000210) & R32(0x04000214);
+        r = pending && !(pending & ND_IRQ);
+    }       // the game holds the interrupt off: later
     if (w) rg3_set(WIN);
     return r;
 }

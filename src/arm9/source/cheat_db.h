@@ -34,6 +34,8 @@ static int ch_cost(const uint32_t *p,int n)
     if (!n || (n&1) || n+2>AR_MAX) return 0;
     for(int j=0;j<n;j+=2) {
         unsigned a=p[j],sub=a>>24,op=a>>28,v=p[j+1];
+        // Each item starts with offset zero. Reject a known-invalid first write.
+        if (!j && op<=2 && !ar_area(a&0x0fffffffu,4u>>op)) return 0;
         ++cost;
         if (op<12) continue;
         if (sub==0xc0 && a==0xc0000000u && !loop && v<=512) { loop=cost;reps=v; }
@@ -43,7 +45,7 @@ static int ch_cost(const uint32_t *p,int n)
         } else if(sub!=0xd0 && (sub<0xd3 || sub>0xdc || (a&0xffffff))) return 0;
         if (cost>1024) return 0;
     }
-    return loop || cost>1024 ? 0 : cost;
+    return loop || cost>=1024 ? 0 : cost;
 }
 static int ch_parse(ChList *l,size_t size)
 {
@@ -134,10 +136,14 @@ static int ch_pack(const ChList *l,ar_program *out)
         if(!e->cost || words+e->words+2>AR_MAX || cost+e->cost+1>1024) return -1;
         if(e->parent>=0 && e->parent==last && l->entries[last].one) return -1;
         last=e->parent;cost+=e->cost+1;++total;
-        if(out)memcpy(out->words+words,e->code,e->words*4);
-        words+=e->words;
-        if(out){out->words[words]=0xd2000000;out->words[words+1]=0;}
-        words+=2;
+        // Prefix with the word count so the ARM7 can skip a failed item
+        // without confusing an internal D2 loop terminator with its end.
+        if(out) {
+            out->words[words]=0xd2000000;
+            out->words[words+1]=e->words;
+            memcpy(out->words+words+2,e->code,e->words*4);
+        }
+        words+=e->words+2;
     }
     if(out)out->count=words;
     return total;

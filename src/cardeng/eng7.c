@@ -182,6 +182,7 @@ void spi_cb(uint8_t *rec, uint32_t k)
 }
 // Interrupts are off. 1: work left, call again; 0: nothing to do.
 static uint32_t steps;
+static volatile unsigned lid_pending;
 int step(void)
 {
     static uint32_t lines;
@@ -226,6 +227,14 @@ int step(void)
         dirty[i] &= ~((n == 32 ? ~0u : (1u << n) - 1) << b);
         if (i * 32 + b < SH->sav_sectors) job(SH->sav, SH->sav_exts, i * 32 + b, n, SV + (i * 32 + b) * 512, 1);
         SH->sv_flush++;
+        return 1;
+    }
+    // Only after wake, behind ROM reads and save traffic. No I/O in lid_tick.
+    if (lid_pending && SH->box && BOX->magic==BOX_MAGIC && BOX->state==1 && !(R16(0x04000136)&0x80)) {
+        static cardext_t lid_sector;
+        lid_sector.disk=SH->box; lid_sector.n=1;
+        lid_pending=0;
+        job(&lid_sector,1,0,1,(uint8_t *)CARD_BOX,1);
         return 1;
     }
     return 0;
@@ -337,12 +346,48 @@ __attribute__((used)) void full_tick(void)
     }
     l = v;
 }
+// Most titles enter native sleep within a few frames. Only intervene if
+// VBlank continues while closed and there is no outstanding card operation.
+static void lid_tick(void)
+{
+    static unsigned closed_frames;
+    if (!(R16(0x04000136)&0x80)) {
+        if (closed_frames && BOX->free7[12]==BOX_LID) {
+            BOX->free7[14]++; BOX->free7[16]=SH->vbl7;
+            lid_pending=1;
+        }
+        closed_frames=0; return;
+    }
+    if (!closed_frames && SH->box && BOX->magic==BOX_MAGIC && BOX->state==1) {
+        BOX->free7[12]=BOX_LID; BOX->free7[13]++; BOX->free7[15]=SH->vbl7;
+    }
+    if (closed_frames<30) { ++closed_frames; return; }
+    if (J.st!=ST_NONE || SH->req!=SH->cur || leaving) return;
+    uint32_t ie=R32(0x04000210);
+    uint16_t sound=R16(0x04000500);
+    R16(0x04000500)=sound & ~0x7f;
+    R32(0x04000210)=1u<<22; // lid open
+    R32(0x04000214)=1u<<22;
+    // Recheck after clearing a stale edge so a concurrent open is not lost.
+    if (R16(0x04000136)&0x80) {
+        __asm__ volatile("swi 7" ::: "memory");
+        // Sleep can take effect after the BIOS returns. Keep the wake mask
+        // installed until the edge, bounded if the hardware refuses sleep.
+        for (unsigned i=0;i<8192 && (R16(0x04000136)&0x80);++i)
+            __asm__ volatile("nop");
+    }
+    R32(0x04000210)=ie;
+    R16(0x04000500)=sound;
+    if(BOX->free7[12]==BOX_LID) BOX->free7[17]++;
+    closed_frames=1;
+}
 void irq_tick(const uint32_t *bios)
 {
     static uint32_t want;
     R32(0x04000214) = 0x100000;                                        // "card pulled out": the games look at it and then stop for ever. The slot has nothing to do with this game
     if (out || SH->test == 902) return;                                // 902: test of the other way (the game's interrupts never come)
     if (!(R32(0x04000214) & R32(0x04000210) & 1)) return;
+    lid_tick();
     if (SH->log_exts) {
         uint32_t *q = (uint32_t *)CARD_REC7 + (SH->vbl7 & (CARD_REC_N - 1)) * 4, on = 0;
         for (uint32_t i = 0; i < 16; i++) on |= R32(0x04000400 + i * 16) >> 31 << i;

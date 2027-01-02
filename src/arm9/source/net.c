@@ -409,6 +409,7 @@ void net_close(void)
 static bool radio_init(void);
 static void net_begin_scan(void);
 static void scan_now(void);
+static bool defer_radio;
 void net_start(net_run_cb_t cb)
 {
     run_cb = cb;
@@ -419,6 +420,8 @@ void net_start(net_run_cb_t cb)
         BOOTLOG("NET", "state=off");
         return;
     }
+    // Local launches get the SD bus first. Explicit network actions bypass this delay.
+    if (!net_dev()) { defer_radio=true; BOOTLOG("NET","state=deferred"); return; }
     if (!radio_init()) return;
     net_begin_scan();
 }
@@ -426,6 +429,7 @@ void net_start(net_run_cb_t cb)
 // The radio starts (blocks for up to some seconds, once per session).
 static bool radio_init(void)
 {
+    defer_radio=false;
     if (Wifi_CheckInit()) return true;
     set_status("wifi init");
     uint32_t t0 = tm_ms();
@@ -881,10 +885,14 @@ int net_ui_state(void)                  // 0 off (nothing is shown), 1 not conne
 const char *net_ui_text(void) { return net_dev() ? status_text : paused && clock_state() == 1 ? "已校时" : net_online() ? "已连接" : st == NS_FAILED ? "未连接" : "正在连接…"; }
 const char *net_ui_ssid(void) { return !cfg_wifi_on ? "关" : cfg_ssid[0] ? cfg_ssid : "主机设置"; }
 
-bool net_joining(void) { return radio_rst || st == NS_SCAN || st == NS_ASSOC || st == NS_RETRY; }     // no long SD work now (it stopped the ARM7 in tests)
+bool net_joining(void) { return !paused && (radio_rst || st == NS_SCAN || st == NS_ASSOC || st == NS_RETRY); }     // no long SD work now (it stopped the ARM7 in tests)
 // The player does nothing for a moment: Wi-Fi has done its work (the clock): radio off until the next start (battery; no radio next to SD reads).
 void net_user_idle(void)
 {
+    if (defer_radio && tm_ms() >= 8000 && !ui_busy && !paused) {
+        if (radio_init()) net_begin_scan();
+        return;
+    }
     if (net_dev() || paused || ui_busy || !Wifi_CheckInit() || !(st == NS_FAILED || (net_online() && clock_state()))) return;
     net_pause();
     st = NS_OFF;

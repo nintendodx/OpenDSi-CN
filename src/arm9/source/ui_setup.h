@@ -44,7 +44,7 @@ static void l_all(const char *title, const char *help, int sel)
     memcpy(bot_buf, bg_bot, sizeof(bg_bot));
     text_mid(bot_buf, &ui_font_m, 128, 6, 16, title, C_TEXT);
     if (title == settings_title) {
-        const char *version = "v" ODSI_VERSION "-CN.9.1";
+        const char *version = "v" ODSI_VERSION "-CN.10 RC3";
         draw_text(bot_buf, &ui_font_xs, 248 - text_w(&ui_font_xs, version),
                   cap_y(&ui_font_xs, 6, 16), version, C_SOFT, 31);
     }
@@ -361,15 +361,14 @@ __attribute__((noinline, section(".latez"))) int ui_settings(ui_setting_t *it, i
         row_t r[10]; memset(r, 0, sizeof(r));
         for (int i = 0; i < n; i++) { snprintf(r[i].label, 34, "%s", it[i].label); snprintf(r[i].val, 36, "%s", it[i].suffix); r[i].num = it[i].val; r[i].min = it[i].min; r[i].max = it[i].max; r[i].step = it[i].step; r[i].apply = it[i].apply; }
         static const char *const dk[] = { "关", "开", "夜间" };
-        const char *const lb[6] = { "深色模式", "Wi-Fi", "地区", "检查更新", "崩溃报告", "SD卡测速" }, *const vl[6] = { dk[ui_dark % 3], net_ui_ssid(), clock_zones[clock_zone()].name, upd_off ? "关" : "开", rep_on == 1 ? "开" : "关", "开始" };
-        for (int i = 0; i < 6; i++) { snprintf(r[n + i].label, 34, "%s", lb[i]); snprintf(r[n + i].val, 36, "%s", vl[i]); }
-        int cnt = n + 6, i = list_run(settings_title, "左右调整    A 打开    B 返回", r, &cnt, sel, NULL);
+        const char *const lb[5] = { "深色模式", "Wi-Fi", "地区", "崩溃报告", "SD卡测速" }, *const vl[5] = { dk[ui_dark % 3], net_ui_ssid(), clock_zones[clock_zone()].name, rep_on == 1 ? "开" : "关", "开始" };
+        for (int i = 0; i < 5; i++) { snprintf(r[n + i].label, 34, "%s", lb[i]); snprintf(r[n + i].val, 36, "%s", vl[i]); }
+        int cnt = n + 5, i = list_run(settings_title, "左右调整    A 打开    B 返回", r, &cnt, sel, NULL);
         if (i < 0) return i == -2 ? UI_POLL : UI_BACK;
         sel = i;
         i -= n;
         if (!i) { ui_dark = (ui_dark + 1) % 3; ui_video(); top_home(); continue; }
-        if (i == 3) { upd_off = !upd_off; continue; }
-        if (i == 4) { rep_set(rep_on == 1 ? 2 : 1); continue; }
+        if (i == 3) { rep_set(rep_on == 1 ? 2 : 1); continue; }
         if ((i == 1 ? wifi_run() : i == 2 ? region_run() : sdtest_run()) == -2) return UI_POLL;
     }
 }
@@ -483,11 +482,9 @@ static void test_wifi(void)                                              // UITE
     BOOTLOG("UITEST", "join again online=%d ms=%lu", net_online(), (unsigned long)(tm_ms() - t));
     ui_close(); BOOTLOG("UITEST", "end");
 }
-static void test_update(void);
 __attribute__((section(".text.test_ui"))) void ui_test(int n)
 {
     if (n == 3) { int r = ui_upload(240); BOOTLOG("UITEST", "upload end=%d files=%d", r, up.files); tm_flush(); ui_close(); systemReboot(); for (;;) { crash_main_beat++; swiWaitForVBlank(); } }     // back to the installed version
-    if (n == 4) { test_update(); return; }
     if (n == 2) { ui_restart_self(); BOOTLOG("UITEST", "restart self=%s", self_path); tm_flush(); systemReboot(); for (;;) { crash_main_beat++; swiWaitForVBlank(); } }
     if (!n) { test_t0 = tm_ms(); test_wifi(); BOOTLOG("UITEST", "restart"); tm_flush(); systemReboot(); }      // always back to the installed version
     char p[256];

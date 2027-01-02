@@ -18,7 +18,6 @@
 #include "nds_loader.h"
 #include "net.h"
 #include "ui.h"
-#include "update.h"
 #include "report.h"
 #include "telemetry.h"
 
@@ -1403,7 +1402,7 @@ static void volume_set(u32 pct, bool save)
     if (save && tm_sd_ok) {
         int rp = rep_cfg();
         FILE *f = fopen(ODSI_DIR "/volume.cfg", "w");
-        if (f) { fprintf(f, "%lu %d %d %d\n", (unsigned long)pct, ui_dark, (int)upd_off, rp); fclose(f); }
+        if (f) { fprintf(f, "%lu %d %d %d\n", (unsigned long)pct, ui_dark, 1, rp); fclose(f); }
     }
     BOOTLOG("VOLUME", "pct=%lu saved=%d", (unsigned long)pct, (int)save);
 }
@@ -1412,8 +1411,8 @@ static void volume_load(void)
 {
     FILE *f = tm_sd_ok ? fopen(ODSI_DIR "/volume.cfg", "r") : NULL;
     if (!f) return;
-    unsigned long v = 100; int d = 0, u = 0;                    // also the dark mode and the update check: one file, no time lost at the start
-    if (fscanf(f, "%lu %d %d", &v, &d, &u) >= 1) { ui_dark = d; upd_off = u != 0; volume_set((u32)v, false); }
+    unsigned long v = 100; int d = 0, u = 0;                    // keep legacy field 3 for volume.cfg compatibility
+    if (fscanf(f, "%lu %d %d", &v, &d, &u) >= 1) { ui_dark = d; volume_set((u32)v, false); }
     fclose(f);
 }
 
@@ -1471,8 +1470,8 @@ static int settings_ui(void)
         { "主机音量", &set_hv, 0, 31, 1, " / 31", set_hw_apply },
         { "亮度", &set_hb, 1, 5, 1, " / 5", set_hw_apply },
     };
-    int gv = set_gv, hv = set_hv, hb = set_hb, dk = ui_dark, uo = upd_off, ro = rep_on, r = ui_settings(it, hw ? 3 : 1);
-    if (set_gv != gv || dk != ui_dark || uo != upd_off || ro != rep_on) volume_set((u32)set_gv, true);
+    int gv = set_gv, hv = set_hv, hb = set_hb, dk = ui_dark, ro = rep_on, r = ui_settings(it, hw ? 3 : 1);
+    if (set_gv != gv || dk != ui_dark || ro != rep_on) volume_set((u32)set_gv, true);
     if (hw && (set_hv != hv || set_hb != hb)) dsihw_set(set_hv, set_hb - 1, true);
     return r;
 }
@@ -1608,6 +1607,9 @@ int main(int argc, char **argv)
     if (has_auto) { redraw(); setBrightness(3, 0); }         // test benches: the list (the home screen waits for keys)
     uint32_t menu_ms = tm_ms();
 
+    *ODSI_GBA_GATE=0;
+    DC_FlushRange((void *)ODSI_GBA_GATE,32);
+    if (sd && !has_auto) ui_font_prepare();
     net_start(net_run_request);
     BOOTLOG("BOOT_DONE", "boot_ms=%lu menu_ms=%lu", (unsigned long)(tm_ms() - t_boot0),
             (unsigned long)menu_ms);

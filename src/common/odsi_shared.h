@@ -40,6 +40,13 @@
 // while armed, ARM7 restarts the console (I2C reset; Unlaunch starts
 // boot.nds again). Covers ARM9 hangs that the ARM9 itself cannot leave (IRQs
 // off, nested exceptions: the ARM9 reboot path needs a FIFO message).
+// Dedicated ARM7-written cache line. A stalled ARM7 cannot keep advancing it.
+// Separate cache lines. ARM7 publishes physical state, ARM9 owns the gate.
+#define ODSI_LID_STATE ((volatile uint32_t *)(ODSI_MBOX_ADDR + 0x224u))
+#define ODSI_GBA_GATE ((volatile uint32_t *)(ODSI_MBOX_ADDR + 0x240u))
+#define GBA_RUNNING 0x47424131u
+#define GBA_READY 0x47424132u
+#define ODSI_SLEEP_BEAT ((volatile uint32_t *)(ODSI_MBOX_ADDR + 0x220u))
 #define ODSI_WD7_OFFSET     0x200u
 #define ODSI_WD7_MAGIC      0x37445741u  // "AWD7": armed
 #define ODSI_WD7_S          60
